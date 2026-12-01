@@ -293,7 +293,9 @@ These rules apply everywhere in the codebase — backend, frontend, tests, and l
 
 ### Session tokens
 
-- **DO** deliver session tokens as `HttpOnly; Secure; SameSite=Strict` cookies set by the server. The browser sends them automatically; JS never sees them.
+- **DO** deliver session tokens as `HttpOnly; Secure; SameSite=Lax` cookies set by the server. The browser sends them automatically; JS never sees them.
+- **DO** use `Lax`, not `Strict`: the MCP OAuth flow redirects from claude.ai through Google back to `/oauth/authorize`, and browsers withhold `Strict` cookies on that cross-site navigation chain, causing a redirect loop.
+- **DON'T** perform state changes on `GET` endpoints — `Lax` cookies are sent on cross-site top-level `GET` navigations.
 - **DON'T** write session tokens, API keys, or any auth credential to `localStorage`, `sessionStorage`, a JS variable, a URL parameter, or a log line — not even in development.
 - **DO** use `secureCookies: true` in production (`COVE_DEV == ""`). The flag is wired in `main.go`; tests pass `false` to allow HTTP.
 

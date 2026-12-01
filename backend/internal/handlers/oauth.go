@@ -30,7 +30,7 @@ func setSessionCookie(w http.ResponseWriter, token string, expiresAt time.Time, 
 		Value:    token,
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(time.Until(expiresAt).Seconds()),
 		Path:     "/",
 	})
@@ -43,7 +43,7 @@ func clearSessionCookie(w http.ResponseWriter, secure bool) {
 		Value:    "",
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 		Path:     "/",
 	})
