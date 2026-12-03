@@ -31,7 +31,7 @@ func updateProgramExerciseSchema() *jsonschema.Schema {
 			"reps":        {Type: "integer", Description: "Target reps per round. Omit to leave unchanged."},
 			"duration_s":  {Type: "integer", Description: "Target duration in seconds per round. Omit to leave unchanged."},
 			"weight":      {Type: "number", Description: "Load in the specified unit. Positive = added, negative = assisted, 0 = bodyweight. Omit to leave unchanged."},
-			"weight_unit": {Type: "string", Description: "Unit for the weight: kg or lb. Omit to leave unchanged."},
+			"weight_unit": weightUnitSchema("Omit to leave unchanged."),
 		},
 	}
 }

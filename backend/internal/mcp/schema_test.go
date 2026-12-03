@@ -4,9 +4,12 @@
 package mcp
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/gosusnp/cove/backend/internal/service"
 )
 
 // checkNoOptionalLeakage verifies that no property in the schema has a type of
@@ -93,6 +96,52 @@ func TestCreateProgramFullSchema(t *testing.T) {
 	}
 	if sets.Items == nil {
 		t.Error("create_program_full: \"sets\" has no items schema")
+	}
+}
+
+// checkSchemaMatchesStruct guards against schema properties that the decoded
+// params struct silently drops (e.g. a renamed field), and vice versa.
+func checkSchemaMatchesStruct(t *testing.T, name string, schema *jsonschema.Schema, v any) {
+	t.Helper()
+	tags := map[string]bool{}
+	typ := reflect.TypeOf(v)
+	for i := 0; i < typ.NumField(); i++ {
+		tag := strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]
+		if tag != "" && tag != "-" {
+			tags[tag] = true
+		}
+	}
+	for prop := range schema.Properties {
+		if !tags[prop] {
+			t.Errorf("%s: schema property %q has no matching json tag on %s", name, prop, typ)
+		}
+	}
+	for tag := range tags {
+		if _, ok := schema.Properties[tag]; !ok {
+			t.Errorf("%s: %s json tag %q missing from schema", name, typ, tag)
+		}
+	}
+}
+
+func TestSchemasMatchDecodedStructs(t *testing.T) {
+	checkSchemaMatchesStruct(t, "program exercise item", programExerciseItemSchema(), service.ProgramExerciseInput{})
+	checkSchemaMatchesStruct(t, "update_program_exercise", updateProgramExerciseSchema(), updateProgramExerciseParams{})
+	checkSchemaMatchesStruct(t, "update_program_set", updateProgramSetSchema(), updateProgramSetParams{})
+	checkSchemaMatchesStruct(t, "update_program", updateProgramSchema(), updateProgramParams{})
+}
+
+func TestWeightUnitSchemaIsEnum(t *testing.T) {
+	for name, s := range map[string]*jsonschema.Schema{
+		"program exercise item":   programExerciseItemSchema(),
+		"update_program_exercise": updateProgramExerciseSchema(),
+	} {
+		u, ok := s.Properties["weight_unit"]
+		if !ok {
+			t.Fatalf("%s: weight_unit not found", name)
+		}
+		if len(u.Enum) != 2 || u.Enum[0] != "kg" || u.Enum[1] != "lb" {
+			t.Errorf("%s: weight_unit enum = %v, want [kg lb]", name, u.Enum)
+		}
 	}
 }
 

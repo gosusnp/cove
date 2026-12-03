@@ -14,6 +14,16 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// weightUnitSchema returns the schema for a weight_unit property, constrained to
+// the units offered to callers. suffix is appended to the description.
+func weightUnitSchema(suffix string) *jsonschema.Schema {
+	return &jsonschema.Schema{
+		Type:        "string",
+		Enum:        []any{string(domain.UnitKilogram), string(domain.UnitPound)},
+		Description: "Unit for weight: kg or lb. " + suffix,
+	}
+}
+
 // programExerciseItemSchema returns the JSON schema for a single exercise within a set.
 // Returns a new value on each call — jsonschema-go requires a strict tree with no shared pointers.
 func programExerciseItemSchema() *jsonschema.Schema {
@@ -39,10 +49,11 @@ func programExerciseItemSchema() *jsonschema.Schema {
 				Type:        "integer",
 				Description: "Target duration in seconds per round. Omit for rep-based exercises.",
 			},
-			"weight_kg": {
+			"weight": {
 				Type:        "number",
-				Description: "Load in kg. Positive = added (e.g. 20), negative = assisted (e.g. -10), omit or 0 = bodyweight.",
+				Description: "Load in the unit given by weight_unit. Positive = added (e.g. 20), negative = assisted (e.g. -10), omit or 0 = bodyweight.",
 			},
+			"weight_unit": weightUnitSchema("Required when weight is set."),
 		},
 	}
 }
