@@ -229,6 +229,10 @@ func (h *WorkoutSessionHandler) upsertHealthConnect(w http.ResponseWriter, r *ht
 		StartedAt:      req.StartedAt,
 		CompletedAt:    req.CompletedAt,
 	})
+	if errors.Is(err, service.ErrOpenSessionExists) {
+		jsonError(w, "you already have an open session; end it before importing a session without a completion time", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		handleServiceError(w, r, err, "session not found")
 		return
@@ -258,6 +262,10 @@ func (h *WorkoutSessionHandler) create(w http.ResponseWriter, r *http.Request) {
 	ws, err := h.svc.Create(r.Context(), req.toParams())
 	if errors.Is(err, service.ErrUnauthorized) {
 		jsonError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if errors.Is(err, service.ErrOpenSessionExists) {
+		jsonError(w, "you already have an open session; end it from the session log before starting a new one", http.StatusConflict)
 		return
 	}
 	var ve *service.ValidationError

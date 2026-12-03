@@ -13,6 +13,13 @@ import (
 	"github.com/gosusnp/cove/backend/internal/domain"
 )
 
+// ErrOpenSessionExists is returned by Create when the user already has an
+// open (uncompleted) session, enforced by a partial unique index on
+// (user_id) WHERE completed_at IS NULL.
+var ErrOpenSessionExists = errors.New("open session already exists")
+
+const openSessionIndex = "workout_sessions_one_open_per_user"
+
 type WorkoutSessionStore struct{}
 
 func NewWorkoutSessionStore() *WorkoutSessionStore {
@@ -128,6 +135,9 @@ func (s *WorkoutSessionStore) Create(ctx context.Context, q Querier, p WorkoutSe
 		p.StartedAt, p.CompletedAt,
 		sensitiveData,
 	).Scan(&id)
+	if isUniqueViolationOn(err, openSessionIndex) {
+		return nil, ErrOpenSessionExists
+	}
 	if err != nil {
 		return nil, fmt.Errorf("create workout session: %w", err)
 	}
@@ -233,6 +243,9 @@ func (s *WorkoutSessionStore) UpsertHealthConnect(ctx context.Context, q Querier
 		p.Activity, p.DurationS,
 		p.StartedAt, p.CompletedAt,
 	).Scan(&id, &created)
+	if isUniqueViolationOn(err, openSessionIndex) {
+		return nil, false, ErrOpenSessionExists
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("upsert health connect session: %w", err)
 	}

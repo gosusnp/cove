@@ -21,6 +21,12 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// isUniqueViolationOn reports whether err is a unique violation (23505) on the named constraint or index.
+func isUniqueViolationOn(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == constraint
+}
+
 // Querier is implemented by both *sql.DB and *sql.Tx, allowing stores to
 // execute queries within or outside a transaction transparently.
 type Querier interface {

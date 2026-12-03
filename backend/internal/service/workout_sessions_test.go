@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/gosusnp/cove/backend/internal/crypto"
 	"github.com/gosusnp/cove/backend/internal/domain"
@@ -64,7 +65,8 @@ func TestWorkoutSessionService_List(t *testing.T) {
 	t.Run("returns own sessions", func(t *testing.T) {
 		svc, ctx := newTestWorkoutSessionService(t)
 		activity1, activity2 := "Run", "Swim"
-		_, _ = svc.Create(ctx, store.WorkoutSessionParams{Activity: &activity1})
+		done := time.Now()
+		_, _ = svc.Create(ctx, store.WorkoutSessionParams{Activity: &activity1, CompletedAt: &done})
 		_, _ = svc.Create(ctx, store.WorkoutSessionParams{Activity: &activity2})
 
 		list, err := svc.List(ctx, SessionFilter{})
@@ -228,6 +230,33 @@ func TestWorkoutSessionService_Labels(t *testing.T) {
 			return nil
 		}); err != nil {
 			t.Fatalf("UseSensitiveData: %v", err)
+		}
+	})
+
+	t.Run("create rejects a second open session for the same user", func(t *testing.T) {
+		svc, ctx := newTestWorkoutSessionService(t)
+		_, err := svc.Create(ctx, store.WorkoutSessionParams{})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		_, err = svc.Create(ctx, store.WorkoutSessionParams{})
+		if !errors.Is(err, ErrOpenSessionExists) {
+			t.Errorf("got %v, want ErrOpenSessionExists", err)
+		}
+	})
+
+	t.Run("create allows a new open session once the prior one is completed", func(t *testing.T) {
+		svc, ctx := newTestWorkoutSessionService(t)
+		created, err := svc.Create(ctx, store.WorkoutSessionParams{})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		done := time.Now()
+		if _, err := svc.Update(ctx, created.ID, &created.UpdatedAt, store.WorkoutSessionParams{CompletedAt: &done}); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if _, err := svc.Create(ctx, store.WorkoutSessionParams{}); err != nil {
+			t.Errorf("unexpected error: %v", err)
 		}
 	})
 

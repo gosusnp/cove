@@ -202,6 +202,9 @@ func (s *WorkoutSessionService) Create(ctx context.Context, p store.WorkoutSessi
 		ws, err = s.store.Create(ctx, q, p, sensitiveData)
 		return err
 	})
+	if errors.Is(err, store.ErrOpenSessionExists) {
+		return nil, ErrOpenSessionExists
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -410,6 +413,9 @@ func (s *WorkoutSessionService) UpsertHealthConnect(ctx context.Context, hcID st
 		})
 		return err
 	})
+	if errors.Is(err, store.ErrOpenSessionExists) {
+		return nil, false, ErrOpenSessionExists
+	}
 	if err != nil {
 		return nil, false, err
 	}

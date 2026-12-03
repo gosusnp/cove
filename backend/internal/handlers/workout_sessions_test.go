@@ -98,7 +98,8 @@ func TestWorkoutSessionHandler_List(t *testing.T) {
 		app := NewTestApp(t)
 		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
 		activity := "Run"
-		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity})
+		done := time.Now()
+		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity, CompletedAt: &done})
 		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity})
 
 		r := app.AuthRequest(http.MethodGet, "/api/sessions", nil, u1)
@@ -144,7 +145,8 @@ func TestWorkoutSessionHandler_List(t *testing.T) {
 		activity := "Run"
 		jan := time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC)
 		feb := time.Date(2026, 2, 15, 10, 0, 0, 0, time.UTC)
-		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity, StartedAt: &jan})
+		done := time.Now()
+		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity, StartedAt: &jan, CompletedAt: &done})
 		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity, StartedAt: &feb})
 
 		r := app.AuthRequest(http.MethodGet, "/api/sessions?from=2026-02-01&to=2026-02-28", nil, u1)
@@ -356,6 +358,19 @@ func TestWorkoutSessionHandler_Create(t *testing.T) {
 
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("got status %d, want %d", w.Code, http.StatusBadRequest)
+		}
+	})
+
+	t.Run("rejects a second open session with 409", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		body := mustJSON(t, map[string]any{})
+		r := app.AuthRequest(http.MethodPost, "/api/sessions", body, u1)
+		w := app.Do(r)
+
+		if w.Code != http.StatusConflict {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusConflict)
 		}
 	})
 
@@ -770,6 +785,19 @@ func TestWorkoutSessionHandler_List_UpdatedSince(t *testing.T) {
 }
 
 func TestWorkoutSessionHandler_UpsertHealthConnect(t *testing.T) {
+	t.Run("rejects an open import while the user has an open session", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		body := mustJSON(t, map[string]any{"activity": "Run"})
+		r := app.AuthRequest(http.MethodPatch, "/api/sessions/health-connect/hc-open", body, u1)
+		w := app.Do(r)
+
+		if w.Code != http.StatusConflict {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusConflict)
+		}
+	})
+
 	t.Run("creates a new session", func(t *testing.T) {
 		app := NewTestApp(t)
 		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")

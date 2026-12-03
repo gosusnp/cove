@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -134,4 +135,21 @@ func TestCreateSessionTool_SensitiveDataRoundtrip(t *testing.T) {
 	if !strings.Contains(text, progName) {
 		t.Errorf("output missing program name:\n%s", text)
 	}
+}
+
+func TestCreateSessionError(t *testing.T) {
+	t.Run("open session exists is actionable", func(t *testing.T) {
+		err := createSessionError(fmt.Errorf("wrapped: %w", service.ErrOpenSessionExists))
+		if !strings.Contains(err.Error(), "already has an open session") || !strings.Contains(err.Error(), "completed_at") {
+			t.Errorf("got %q, want actionable open-session message", err)
+		}
+	})
+
+	t.Run("other errors are wrapped", func(t *testing.T) {
+		cause := errors.New("boom")
+		err := createSessionError(cause)
+		if !errors.Is(err, cause) || !strings.HasPrefix(err.Error(), "create session: ") {
+			t.Errorf("got %q, want wrapped cause", err)
+		}
+	})
 }

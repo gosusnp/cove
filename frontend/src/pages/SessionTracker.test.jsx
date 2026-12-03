@@ -176,6 +176,30 @@ describe("SessionTracker", () => {
 		expect(screen.getByTestId("mock-summary-dialog")).toBeInTheDocument();
 	});
 
+	it("shows a clear message when the user already has an open session", async () => {
+		vi.spyOn(global, "fetch").mockImplementation((url, opts) => {
+			if (url.includes("/api/programs")) {
+				return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+			}
+			if (opts?.method === "POST") {
+				return Promise.resolve({
+					ok: false,
+					json: () =>
+						Promise.resolve({
+							error:
+								"you already have an open session; end it from the session log before starting a new one",
+						}),
+				});
+			}
+			return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+		});
+		renderTracker();
+		fireEvent.click(screen.getByRole("button", { name: "Start" }));
+		expect(
+			await screen.findByText(/you already have an open session/),
+		).toBeInTheDocument();
+	});
+
 	describe("timer", () => {
 		// Only fake setInterval and Date — leave setTimeout real so waitFor keeps working.
 		beforeEach(() => {

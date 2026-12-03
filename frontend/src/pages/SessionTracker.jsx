@@ -321,7 +321,10 @@ export function SessionTracker() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(body),
 			});
-			if (!r.ok) throw new Error("Failed to start session");
+			if (!r.ok) {
+				const errBody = await r.json().catch(() => null);
+				throw new Error(errBody?.error || "Failed to start session");
+			}
 			const data = await r.json();
 			sessionId.value = data.id;
 			segmentStartRef.current = Date.now();
@@ -553,6 +556,14 @@ export function SessionTracker() {
 							</Button>
 						)}
 					</div>
+					{notStarted && saveError.value && (
+						<p
+							class="text-sm text-center"
+							style={{ color: "var(--color-error)" }}
+						>
+							{saveError.value}
+						</p>
+					)}
 				</div>
 
 				{/*

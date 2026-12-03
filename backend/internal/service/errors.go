@@ -10,6 +10,7 @@ import (
 var ErrNotFound = store.ErrNotFound
 var ErrDuplicate = store.ErrDuplicate
 var ErrConflict = store.ErrConflict
+var ErrOpenSessionExists = store.ErrOpenSessionExists
 
 type ValidationError struct{ Msg string }
 

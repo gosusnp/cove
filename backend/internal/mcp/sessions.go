@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -71,10 +72,19 @@ func buildSessionParams(params createSessionParams) (store.WorkoutSessionParams,
 	return p, nil
 }
 
+// createSessionError translates a service error from Create into one that is
+// actionable for an LLM caller.
+func createSessionError(err error) error {
+	if errors.Is(err, service.ErrOpenSessionExists) {
+		return errors.New("the user already has an open session; they must complete or delete it in the app, or you can supply completed_at to record a finished session")
+	}
+	return fmt.Errorf("create session: %w", err)
+}
+
 func registerSessionTools(server *mcp.Server, sessions *service.WorkoutSessionService) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_session",
-		Description: "Create a historical workout session. All fields are optional — supply only what you know. labels is an optional array of classification tags (e.g. [\"deload\", \"recovery\"]).",
+		Description: "Create a historical workout session. All fields are optional — supply only what you know. Supply completed_at for finished sessions: a session without it is open, and a user may have only one open session at a time. labels is an optional array of classification tags (e.g. [\"deload\", \"recovery\"]).",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, params createSessionParams) (*mcp.CallToolResult, struct{}, error) {
 		p, err := buildSessionParams(params)
 		if err != nil {
@@ -83,7 +93,7 @@ func registerSessionTools(server *mcp.Server, sessions *service.WorkoutSessionSe
 
 		ws, err := sessions.Create(ctx, p)
 		if err != nil {
-			return nil, struct{}{}, fmt.Errorf("create session: %w", err)
+			return nil, struct{}{}, createSessionError(err)
 		}
 
 		var text string
