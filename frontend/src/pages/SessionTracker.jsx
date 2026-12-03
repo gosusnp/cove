@@ -657,7 +657,8 @@ export function SessionTracker() {
 								notes.value = e.target.value;
 							}}
 							placeholder="What are you working on today?"
-							rows={6}
+							rows={12}
+							class="resize-y"
 						/>
 					</div>
 				</div>
