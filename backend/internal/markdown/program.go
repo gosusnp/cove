@@ -75,7 +75,8 @@ func Program(p *domain.Program) string {
 	return b.String()
 }
 
-// setHeading produces a level-2 heading for a set, e.g. "## Set A (3× · 90s rest)".
+// setHeading produces a level-2 heading for a set, e.g. "## A (id 4 · 3 rounds · 90s rest)".
+// The ID lets callers address the set in update tools.
 func setHeading(s domain.ProgramSet) string {
 	var label string
 	if s.Name != nil && *s.Name != "" {
@@ -84,7 +85,7 @@ func setHeading(s domain.ProgramSet) string {
 		label = fmt.Sprintf("Set %d", s.ID)
 	}
 
-	detail := roundsLabel(s.Rounds)
+	detail := fmt.Sprintf("id %d · %s", s.ID, roundsLabel(s.Rounds))
 	if s.IntraSetRestSeconds != nil && *s.IntraSetRestSeconds > 0 {
 		detail += fmt.Sprintf(" · %ds rest", *s.IntraSetRestSeconds)
 	}
@@ -93,7 +94,8 @@ func setHeading(s domain.ProgramSet) string {
 }
 
 // exerciseLine produces a single list item for an exercise, e.g.
-// "Bench Press — bilateral · 8 reps · +80kg".
+// "Bench Press (id 7) — bilateral · 8 reps · +80kg".
+// The ID lets callers address the program exercise in update tools.
 func exerciseLine(e domain.ProgramExercise) string {
 	var details []string
 	if e.Laterality != nil {
@@ -109,10 +111,11 @@ func exerciseLine(e domain.ProgramExercise) string {
 		details = append(details, w)
 	}
 
+	name := fmt.Sprintf("%s (id %d)", e.Name, e.ID)
 	if len(details) == 0 {
-		return e.Name
+		return name
 	}
-	return e.Name + " — " + strings.Join(details, " · ")
+	return name + " — " + strings.Join(details, " · ")
 }
 
 // visibilityLabel returns "public" or "private".

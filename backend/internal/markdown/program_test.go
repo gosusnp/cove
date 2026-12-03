@@ -138,7 +138,7 @@ func TestProgram_SetHeading_Named(t *testing.T) {
 		},
 	}
 	got := markdown.Program(p)
-	if !strings.Contains(got, "## A (3 rounds · 90s rest)") {
+	if !strings.Contains(got, "## A (id 1 · 3 rounds · 90s rest)") {
 		t.Errorf("expected named set heading, got: %q", got)
 	}
 }
@@ -151,7 +151,7 @@ func TestProgram_SetHeading_Unnamed(t *testing.T) {
 		},
 	}
 	got := markdown.Program(p)
-	if !strings.Contains(got, "## Set 2 (4 rounds)") {
+	if !strings.Contains(got, "## Set 2 (id 2 · 4 rounds)") {
 		t.Errorf("expected unnamed set heading with ID, got: %q", got)
 	}
 }
@@ -164,7 +164,7 @@ func TestProgram_SetHeading_NoRest(t *testing.T) {
 		},
 	}
 	got := markdown.Program(p)
-	if !strings.Contains(got, "## B (2 rounds)") {
+	if !strings.Contains(got, "## B (id 1 · 2 rounds)") {
 		t.Errorf("expected no rest in heading when unset, got: %q", got)
 	}
 }
@@ -178,6 +178,7 @@ func TestProgram_ExerciseLine_AllFields(t *testing.T) {
 				Rounds: 3,
 				Exercises: []domain.ProgramExercise{
 					{
+						ID:                    7,
 						Name:                  "Bench Press",
 						Laterality:            ptr("bilateral"),
 						TargetReps:            ptr(8),
@@ -189,7 +190,7 @@ func TestProgram_ExerciseLine_AllFields(t *testing.T) {
 		},
 	}
 	got := markdown.Program(p)
-	if !strings.Contains(got, "- Bench Press — bilateral · 8 reps · +80kg") {
+	if !strings.Contains(got, "- Bench Press (id 7) — bilateral · 8 reps · +80kg") {
 		t.Errorf("unexpected exercise line, got: %q", got)
 	}
 }
@@ -227,13 +228,13 @@ func TestProgram_ExerciseLine_DurationOnly(t *testing.T) {
 				ID:     1,
 				Rounds: 1,
 				Exercises: []domain.ProgramExercise{
-					{Name: "Plank", TargetDurationSeconds: ptr(60)},
+					{ID: 8, Name: "Plank", TargetDurationSeconds: ptr(60)},
 				},
 			},
 		},
 	}
 	got := markdown.Program(p)
-	if !strings.Contains(got, "- Plank — 60s") {
+	if !strings.Contains(got, "- Plank (id 8) — 60s") {
 		t.Errorf("unexpected duration-only exercise line, got: %q", got)
 	}
 	if strings.Contains(got, "bodyweight") {
@@ -268,13 +269,13 @@ func TestProgram_ExerciseLine_NoDetails(t *testing.T) {
 				ID:     1,
 				Rounds: 1,
 				Exercises: []domain.ProgramExercise{
-					{Name: "Wrist Roller"},
+					{ID: 9, Name: "Wrist Roller"},
 				},
 			},
 		},
 	}
 	got := markdown.Program(p)
-	if !strings.Contains(got, "- Wrist Roller\n") {
+	if !strings.Contains(got, "- Wrist Roller (id 9)\n") {
 		t.Errorf("expected no em dash when no details, got: %q", got)
 	}
 }
@@ -287,7 +288,7 @@ func TestProgram_ExerciseLine_Bodyweight(t *testing.T) {
 				ID:     1,
 				Rounds: 3,
 				Exercises: []domain.ProgramExercise{
-					{Name: "Push-up", TargetReps: ptr(20)},
+					{ID: 10, Name: "Push-up", TargetReps: ptr(20)},
 				},
 			},
 		},
@@ -296,7 +297,7 @@ func TestProgram_ExerciseLine_Bodyweight(t *testing.T) {
 	if strings.Contains(got, "bodyweight") {
 		t.Errorf("expected no bodyweight label for nil weight, got: %q", got)
 	}
-	if !strings.Contains(got, "- Push-up — 20 reps") {
+	if !strings.Contains(got, "- Push-up (id 10) — 20 reps") {
 		t.Errorf("expected exercise without weight label, got: %q", got)
 	}
 }
@@ -329,5 +330,32 @@ func TestProgram_MultipleSetsAndExercises(t *testing.T) {
 	}
 	if !strings.Contains(got, "Bench Press") || !strings.Contains(got, "Barbell Row") {
 		t.Errorf("expected both exercises, got: %q", got)
+	}
+}
+
+func TestProgramFull_IncludesSetAndExerciseIDs(t *testing.T) {
+	u := domain.UnitPound
+	p := &domain.Program{
+		ID:   3,
+		Name: "Strength",
+		Sets: []domain.ProgramSet{
+			{
+				ID: 42, Name: ptr("Main"), Rounds: 3,
+				Exercises: []domain.ProgramExercise{
+					{ID: 101, Name: "Squat", TargetReps: ptr(5), TargetWeight: ptr(135.0), WeightUnit: &u},
+					{ID: 102, Name: "Pull-up", TargetReps: ptr(8), TargetWeight: ptr(-10.0)},
+				},
+			},
+		},
+	}
+	got := markdown.ProgramFull(p)
+	for _, want := range []string{
+		"## Main (id 42 · 3 rounds)",
+		"- Squat (id 101) — 5 reps · +135lb",
+		"- Pull-up (id 102) — 8 reps · -10kg (assisted)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("expected %q in output, got: %q", want, got)
+		}
 	}
 }
