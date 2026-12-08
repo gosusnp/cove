@@ -33,7 +33,7 @@ const VOLUME_TO_ML = {
 // after a unit conversion (e.g. toggling kg → lb on an exercise).
 export const DISPLAY_STEPS = {
 	kg: 0.01,
-	lb: 0.5,
+	lb: 0.25,
 	g: 0.1,
 	oz: 0.1,
 	ml: 1,

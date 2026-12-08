@@ -416,7 +416,7 @@ Author and viewer may differ in unit preference; preserving the stored unit also
 | Unit | Step | Notes |
 |---|---|---|
 | `kg` | 0.01 | |
-| `lb` | 0.5 | fitness context; 0.1 for cooking if ever needed |
+| `lb` | 0.25 | fitness context, supports 1.25 lb plates; 0.1 for cooking if ever needed |
 | `g` | 0.1 | scale precision |
 | `oz` | 0.1 | |
 | `ml` | 1 | |

@@ -11,6 +11,7 @@ import {
 describe("quantizeForDisplay", () => {
 	it("rounds to the nearest step for each unit", () => {
 		expect(quantizeForDisplay(220.46, "lb")).toBe(220.5);
+		expect(quantizeForDisplay(46.3, "lb")).toBe(46.25);
 		expect(quantizeForDisplay(99.793, "kg")).toBe(99.79);
 		expect(quantizeForDisplay(283.495, "g")).toBe(283.5);
 		expect(quantizeForDisplay(29.6, "ml")).toBe(30);
@@ -66,7 +67,7 @@ describe("convertUnit", () => {
 	});
 
 	it("quantizes the result", () => {
-		expect(convertUnit(100, "kg", "lb")).toBe(220.5); // nearest 0.5 lb
+		expect(convertUnit(100, "kg", "lb")).toBe(220.5); // nearest 0.25 lb
 		expect(convertUnit(1, "tbsp", "tsp")).toBe(3); // exact
 		expect(convertUnit(0.5, "cup", "tbsp")).toBe(8); // exact
 	});
@@ -78,9 +79,9 @@ describe("convertFitnessWeight", () => {
 		expect(convertFitnessWeight(185, "lb", "lb")).toBe(185);
 	});
 
-	it("converts kg to lb and quantizes to nearest 0.5", () => {
+	it("converts kg to lb and quantizes to nearest 0.25", () => {
 		expect(convertFitnessWeight(100, "kg", "lb")).toBe(220.5);
-		expect(convertFitnessWeight(80, "kg", "lb")).toBe(176.5);
+		expect(convertFitnessWeight(80, "kg", "lb")).toBe(176.25);
 	});
 
 	it("converts lb to kg and quantizes to nearest 0.01", () => {
