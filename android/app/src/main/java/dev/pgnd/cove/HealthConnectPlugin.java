@@ -46,8 +46,12 @@ public class HealthConnectPlugin extends Plugin {
     @ActivityCallback
     private void handlePermissionResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
-        boolean granted = getContext().checkSelfPermission(WRITE_EXERCISE)
-                == PackageManager.PERMISSION_GRANTED;
+        // Health Connect grants are not visible to checkSelfPermission; parse them
+        // from the contract result instead.
+        java.util.Set<String> grantedSet = PermissionController
+                .createRequestPermissionResultContract()
+                .parseResult(result.getResultCode(), result.getData());
+        boolean granted = grantedSet.contains(WRITE_EXERCISE);
         JSObject ret = new JSObject();
         ret.put("granted", granted);
         call.resolve(ret);
