@@ -427,6 +427,26 @@ func (s *WorkoutSessionService) UpsertHealthConnect(ctx context.Context, hcID st
 	return ws, created, nil
 }
 
+// DeleteHealthConnect deletes a session previously imported from Health
+// Connect, keyed on its Health Connect record id. Sessions authored in Cove are
+// never matched, so a client cannot use it to delete them.
+func (s *WorkoutSessionService) DeleteHealthConnect(ctx context.Context, hcID string) error {
+	identity, ok := domain.IdentityFromContext(ctx)
+	if !ok {
+		return ErrUnauthorized
+	}
+	err := withScopedTx(ctx, s.db, func(q store.Querier) error {
+		return s.store.DeleteHealthConnect(ctx, q, identity.OrgID, identity.UserID, hcID)
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("delete health connect session: %w", err)
+	}
+	return nil
+}
+
 func (s *WorkoutSessionService) Delete(ctx context.Context, id domain.WorkoutSessionID) error {
 	identity, ok := domain.IdentityFromContext(ctx)
 	if !ok {

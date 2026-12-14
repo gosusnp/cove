@@ -1284,3 +1284,78 @@ func TestWorkoutSessionHandler_GetSummaryStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkoutSessionHandler_DeleteHealthConnect(t *testing.T) {
+	t.Run("deletes an imported session", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		path := "/api/sessions/health-connect/hc-del"
+		if w := app.Do(app.AuthRequest(http.MethodPatch, path, mustJSON(t, map[string]any{"hc_exercise_type": 56}), u1)); w.Code != http.StatusCreated {
+			t.Fatalf("import: got status %d, want %d", w.Code, http.StatusCreated)
+		}
+
+		if w := app.Do(app.AuthRequest(http.MethodDelete, path, nil, u1)); w.Code != http.StatusNoContent {
+			t.Fatalf("got status %d, want %d", w.Code, http.StatusNoContent)
+		}
+		var list []struct{}
+		DecodeJSON(t, app.Do(app.AuthRequest(http.MethodGet, "/api/sessions", nil, u1)), &list)
+		if len(list) != 0 {
+			t.Errorf("got %d sessions after delete, want 0", len(list))
+		}
+	})
+
+	t.Run("never deletes a Cove-authored session", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		ws := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		// Link the Cove session to a Health Connect record, as the export path does.
+		hcID := "hc-linked"
+		w := app.Do(app.AuthRequest(http.MethodPatch, fmt.Sprintf("/api/sessions/%d", ws.ID), mustJSON(t, map[string]any{"health_connect_id": hcID}), u1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("link: got status %d, want %d", w.Code, http.StatusOK)
+		}
+
+		w = app.Do(app.AuthRequest(http.MethodDelete, "/api/sessions/health-connect/"+hcID, nil, u1))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusNotFound)
+		}
+		w = app.Do(app.AuthRequest(http.MethodGet, fmt.Sprintf("/api/sessions/%d", ws.ID), nil, u1))
+		if w.Code != http.StatusOK {
+			t.Errorf("Cove session was removed: got status %d, want %d", w.Code, http.StatusOK)
+		}
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		w := app.Do(app.AuthRequest(http.MethodDelete, "/api/sessions/health-connect/missing", nil, u1))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("another user cannot delete it", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		u2, _ := app.SeedUserWithOrg("u2@test.com", "sub2")
+		path := "/api/sessions/health-connect/hc-owned"
+		app.Do(app.AuthRequest(http.MethodPatch, path, mustJSON(t, map[string]any{"hc_exercise_type": 56}), u1))
+
+		if w := app.Do(app.AuthRequest(http.MethodDelete, path, nil, u2)); w.Code != http.StatusNotFound {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusNotFound)
+		}
+		var list []struct{}
+		DecodeJSON(t, app.Do(app.AuthRequest(http.MethodGet, "/api/sessions", nil, u1)), &list)
+		if len(list) != 1 {
+			t.Errorf("owner has %d sessions, want 1", len(list))
+		}
+	})
+
+	t.Run("unauthorized", func(t *testing.T) {
+		app := NewTestApp(t)
+		r := httptest.NewRequest(http.MethodDelete, "/api/sessions/health-connect/hc-x", nil)
+		if w := app.Do(r); w.Code != http.StatusUnauthorized {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusUnauthorized)
+		}
+	})
+}

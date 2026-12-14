@@ -37,6 +37,7 @@ func (h *WorkoutSessionHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /sessions", h.create)
 	mux.HandleFunc("GET /sessions/labels", h.labels)
 	mux.HandleFunc("PATCH /sessions/health-connect/{hc_id}", h.upsertHealthConnect)
+	mux.HandleFunc("DELETE /sessions/health-connect/{hc_id}", h.deleteHealthConnect)
 	mux.HandleFunc("GET /sessions/{id}", h.get)
 	mux.HandleFunc("PUT /sessions/{id}", h.replace)
 	mux.HandleFunc("PATCH /sessions/{id}", h.patch)
@@ -261,6 +262,25 @@ func (h *WorkoutSessionHandler) upsertHealthConnect(w http.ResponseWriter, r *ht
 	} else {
 		jsonOK(w, resp)
 	}
+}
+
+// deleteHealthConnect removes a session imported from Health Connect. It only
+// matches imported sessions, so Cove-authored sessions return 404.
+func (h *WorkoutSessionHandler) deleteHealthConnect(w http.ResponseWriter, r *http.Request) {
+	err := h.svc.DeleteHealthConnect(r.Context(), r.PathValue("hc_id"))
+	if errors.Is(err, service.ErrUnauthorized) {
+		jsonError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if errors.Is(err, service.ErrNotFound) {
+		jsonError(w, "session not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *WorkoutSessionHandler) labels(w http.ResponseWriter, r *http.Request) {

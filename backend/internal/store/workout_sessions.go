@@ -261,6 +261,28 @@ func (s *WorkoutSessionStore) UpsertHealthConnect(ctx context.Context, q Querier
 	return ws, created, nil
 }
 
+// DeleteHealthConnect deletes the caller's session imported from the given
+// Health Connect record. It only matches sessions with source "health_connect",
+// so a Cove-authored session is never removed by it. Returns ErrNotFound when
+// nothing matches.
+func (s *WorkoutSessionStore) DeleteHealthConnect(ctx context.Context, q Querier, orgID domain.OrgID, userID domain.UserID, hcID string) error {
+	res, err := q.ExecContext(ctx, `
+		DELETE FROM cove.workout_sessions
+		WHERE health_connect_id = $1 AND org_id = $2 AND user_id = $3 AND source = 'health_connect'
+	`, hcID, orgID, userID)
+	if err != nil {
+		return fmt.Errorf("delete health connect session: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *WorkoutSessionStore) Delete(ctx context.Context, q Querier, orgID domain.OrgID, id domain.WorkoutSessionID) error {
 	res, err := q.ExecContext(ctx, `DELETE FROM cove.workout_sessions WHERE id = $1 AND org_id = $2`, id, orgID)
 	if err != nil {
