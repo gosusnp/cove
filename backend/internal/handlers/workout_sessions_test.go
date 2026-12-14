@@ -964,6 +964,70 @@ func TestWorkoutSessionHandler_UpsertHealthConnect(t *testing.T) {
 		}
 	})
 
+	t.Run("re-sync keeps notes and takes updated times from the source", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		hcPath := "/api/sessions/health-connect/hc-notes"
+		start := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
+
+		w := app.Do(app.AuthRequest(http.MethodPatch, hcPath, mustJSON(t, map[string]any{
+			"hc_exercise_type": 51,
+			"started_at":       start,
+			"completed_at":     start.Add(30 * time.Minute),
+			"duration_s":       1800,
+		}), u1))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("import: got status %d, want %d", w.Code, http.StatusCreated)
+		}
+		var created struct {
+			ID int64 `json:"id"`
+		}
+		DecodeJSON(t, w, &created)
+
+		notes := "Felt strong on the overhangs"
+		w = app.Do(app.AuthRequest(http.MethodPatch, fmt.Sprintf("/api/sessions/%d", created.ID), mustJSON(t, map[string]any{"session_notes": notes}), u1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("add notes: got status %d, want %d", w.Code, http.StatusOK)
+		}
+
+		// The source app corrects both the start and the end time.
+		newStart := start.Add(5 * time.Minute)
+		newEnd := start.Add(45 * time.Minute)
+		w = app.Do(app.AuthRequest(http.MethodPatch, hcPath, mustJSON(t, map[string]any{
+			"hc_exercise_type": 51,
+			"started_at":       newStart,
+			"completed_at":     newEnd,
+			"duration_s":       2400,
+		}), u1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("re-sync: got status %d, want %d", w.Code, http.StatusOK)
+		}
+
+		w = app.Do(app.AuthRequest(http.MethodGet, fmt.Sprintf("/api/sessions/%d", created.ID), nil, u1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("get: got status %d, want %d", w.Code, http.StatusOK)
+		}
+		var got struct {
+			SessionNotes *string    `json:"session_notes"`
+			StartedAt    *time.Time `json:"started_at"`
+			CompletedAt  *time.Time `json:"completed_at"`
+			DurationS    *int       `json:"duration_s"`
+		}
+		DecodeJSON(t, w, &got)
+		if got.SessionNotes == nil || *got.SessionNotes != notes {
+			t.Errorf("got notes %v, want %q", got.SessionNotes, notes)
+		}
+		if got.StartedAt == nil || !got.StartedAt.Equal(newStart) {
+			t.Errorf("got started_at %v, want %v", got.StartedAt, newStart)
+		}
+		if got.CompletedAt == nil || !got.CompletedAt.Equal(newEnd) {
+			t.Errorf("got completed_at %v, want %v", got.CompletedAt, newEnd)
+		}
+		if got.DurationS == nil || *got.DurationS != 2400 {
+			t.Errorf("got duration_s %v, want 2400", got.DurationS)
+		}
+	})
+
 	t.Run("re-sending the same record does not duplicate it", func(t *testing.T) {
 		app := NewTestApp(t)
 		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
