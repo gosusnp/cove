@@ -17,6 +17,7 @@ vi.mock("../lib/healthConnectSync.js", () => ({
 	syncHealthConnect: vi.fn(async () => 0),
 	getLastHealthConnectSync: vi.fn(() => null),
 	clearLastHealthConnectSync: vi.fn(),
+	clearLastHealthConnectImport: vi.fn(),
 }));
 
 vi.mock("../lib/healthConnect.js", () => ({
@@ -657,6 +658,95 @@ describe("Settings", () => {
 				);
 				fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
 				expect(openHealthConnectSettings).toHaveBeenCalled();
+			});
+
+			it("shows a separate switch for importing workouts", () => {
+				renderSettings();
+				expect(
+					screen.getByRole("switch", {
+						name: "Import workouts from Health Connect",
+					}),
+				).toHaveAttribute("aria-checked", "false");
+			});
+
+			it("restores the import switch from storage and shows sync controls", () => {
+				localStorage.setItem("hc_import_enabled", "true");
+				renderSettings();
+				expect(
+					screen.getByRole("switch", {
+						name: "Import workouts from Health Connect",
+					}),
+				).toHaveAttribute("aria-checked", "true");
+				expect(
+					screen.getByRole("switch", {
+						name: "Sync workouts with Health Connect",
+					}),
+				).toHaveAttribute("aria-checked", "false");
+				expect(
+					screen.getByRole("button", { name: "Sync now" }),
+				).toBeInTheDocument();
+			});
+
+			it("requests the read permission to enable import", async () => {
+				isHealthConnectAvailable.mockResolvedValue(true);
+				requestHealthConnectPermission.mockResolvedValue(true);
+				renderSettings();
+				const toggle = screen.getByRole("switch", {
+					name: "Import workouts from Health Connect",
+				});
+				fireEvent.click(toggle);
+				await waitFor(() =>
+					expect(toggle).toHaveAttribute("aria-checked", "true"),
+				);
+				expect(requestHealthConnectPermission).toHaveBeenCalledWith("read");
+				expect(localStorage.getItem("hc_import_enabled")).toBe("true");
+				expect(localStorage.getItem("hc_sync_enabled")).toBeNull();
+			});
+
+			it("requests the write permission to enable sync", async () => {
+				isHealthConnectAvailable.mockResolvedValue(true);
+				requestHealthConnectPermission.mockResolvedValue(true);
+				renderSettings();
+				fireEvent.click(
+					screen.getByRole("switch", {
+						name: "Sync workouts with Health Connect",
+					}),
+				);
+				await waitFor(() =>
+					expect(requestHealthConnectPermission).toHaveBeenCalledWith("write"),
+				);
+			});
+
+			it("does not enable import when the read permission is denied", async () => {
+				isHealthConnectAvailable.mockResolvedValue(true);
+				requestHealthConnectPermission.mockResolvedValue(false);
+				renderSettings();
+				fireEvent.click(
+					screen.getByRole("switch", {
+						name: "Import workouts from Health Connect",
+					}),
+				);
+				await waitFor(() =>
+					expect(
+						screen.getByRole("button", { name: "Open settings" }),
+					).toBeInTheDocument(),
+				);
+				expect(localStorage.getItem("hc_import_enabled")).toBeNull();
+			});
+
+			it("turns import off without touching sync", async () => {
+				localStorage.setItem("hc_sync_enabled", "true");
+				localStorage.setItem("hc_import_enabled", "true");
+				renderSettings();
+				const toggle = screen.getByRole("switch", {
+					name: "Import workouts from Health Connect",
+				});
+				fireEvent.click(toggle);
+				await waitFor(() =>
+					expect(toggle).toHaveAttribute("aria-checked", "false"),
+				);
+				expect(localStorage.getItem("hc_import_enabled")).toBeNull();
+				expect(localStorage.getItem("hc_sync_enabled")).toBe("true");
 			});
 
 			it("disables sync and clears status when toggled off", async () => {

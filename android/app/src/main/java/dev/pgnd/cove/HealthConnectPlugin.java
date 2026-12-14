@@ -13,6 +13,9 @@ import androidx.health.connect.client.PermissionController;
 import androidx.health.connect.client.records.ExerciseSessionRecord;
 import androidx.health.connect.client.records.Record;
 import androidx.health.connect.client.records.metadata.Metadata;
+import androidx.health.connect.client.request.ReadRecordsRequest;
+import androidx.health.connect.client.response.ReadRecordsResponse;
+import androidx.health.connect.client.time.TimeRangeFilter;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -39,6 +42,9 @@ public class HealthConnectPlugin extends Plugin {
 
     // Permission string for writing exercise sessions to Health Connect.
     private static final String WRITE_EXERCISE = "android.permission.health.WRITE_EXERCISE";
+    // Permission string for reading exercise sessions from Health Connect.
+    private static final String READ_EXERCISE = "android.permission.health.READ_EXERCISE";
+    private static final int READ_PAGE_SIZE = 1000;
 
     @PluginMethod
     public void isAvailable(PluginCall call) {
@@ -49,10 +55,15 @@ public class HealthConnectPlugin extends Plugin {
         call.resolve(result);
     }
 
+    private static String permissionFor(PluginCall call) {
+        return "read".equals(call.getString("access")) ? READ_EXERCISE : WRITE_EXERCISE;
+    }
+
+    /** Requests one permission: access is "write" (default) or "read". */
     @PluginMethod
     public void requestPermission(PluginCall call) {
         saveCall(call);
-        java.util.Set<String> permissions = Collections.singleton(WRITE_EXERCISE);
+        java.util.Set<String> permissions = Collections.singleton(permissionFor(call));
         android.content.Intent intent = PermissionController
                 .createRequestPermissionResultContract()
                 .createIntent(getContext(), permissions);
@@ -67,7 +78,9 @@ public class HealthConnectPlugin extends Plugin {
         java.util.Set<String> grantedSet = PermissionController
                 .createRequestPermissionResultContract()
                 .parseResult(result.getResultCode(), result.getData());
-        boolean granted = grantedSet.contains(WRITE_EXERCISE);
+        // Read the permission from the saved call, not instance state, which is lost if
+        // Android recreates the plugin while the permission screen is open.
+        boolean granted = grantedSet.contains(permissionFor(call));
         JSObject ret = new JSObject();
         ret.put("granted", granted);
         call.resolve(ret);
@@ -150,12 +163,80 @@ public class HealthConnectPlugin extends Plugin {
                 cont));
     }
 
+    /**
+     * Reads exercise sessions that started at or after startTime (ISO-8601 instant), across all
+     * apps. Resolves { ownPackage, records: [{ id, clientRecordId, packageName, exerciseType,
+     * startTime, endTime }] }. Raw Health Connect fields only; callers decide what to import.
+     */
+    @PluginMethod
+    public void readExerciseSessions(PluginCall call) {
+        String startTime = call.getString("startTime");
+        if (startTime == null) {
+            call.reject("startTime is required");
+            return;
+        }
+        Instant start;
+        try {
+            start = Instant.parse(startTime);
+        } catch (Exception e) {
+            call.reject("invalid startTime: " + e.getMessage());
+            return;
+        }
+        HealthConnectClient client = HealthConnectClient.getOrCreate(getContext());
+        readPage(call, client, TimeRangeFilter.after(start), null, new JSArray());
+    }
+
+    // Reads one page and, while Health Connect reports another, chains the next read.
+    private void readPage(PluginCall call, HealthConnectClient client, TimeRangeFilter range,
+                          String pageToken, JSArray collected) {
+        ReadRecordsRequest<ExerciseSessionRecord> request = new ReadRecordsRequest<>(
+                Reflection.getOrCreateKotlinClass(ExerciseSessionRecord.class),
+                range,
+                Collections.emptySet(),
+                true,
+                READ_PAGE_SIZE,
+                pageToken);
+        runSuspend(call, cont -> client.readRecords(request, cont), result -> {
+            @SuppressWarnings("unchecked")
+            ReadRecordsResponse<ExerciseSessionRecord> page =
+                    (ReadRecordsResponse<ExerciseSessionRecord>) result;
+            for (ExerciseSessionRecord r : page.getRecords()) {
+                JSObject o = new JSObject();
+                o.put("id", r.getMetadata().getId());
+                o.put("clientRecordId", r.getMetadata().getClientRecordId());
+                o.put("packageName", r.getMetadata().getDataOrigin().getPackageName());
+                o.put("exerciseType", r.getExerciseType());
+                o.put("startTime", r.getStartTime().toString());
+                o.put("endTime", r.getEndTime().toString());
+                collected.put(o);
+            }
+            if (page.getPageToken() != null && !page.getRecords().isEmpty()) {
+                readPage(call, client, range, page.getPageToken(), collected);
+                return null;
+            }
+            JSObject ret = new JSObject();
+            ret.put("ownPackage", getContext().getPackageName());
+            ret.put("records", collected);
+            return ret;
+        });
+    }
+
     private interface SuspendCall {
         Object invoke(Continuation<Object> cont);
     }
 
-    // Bridges a Kotlin suspend function to a PluginCall: resolves on success, rejects on failure.
+    // Turns a suspend function's result into the response; returning null leaves the call
+    // unresolved because the mapper has started another asynchronous step that will settle it.
+    private interface ResultMapper {
+        JSObject map(Object result);
+    }
+
     private void runSuspend(PluginCall call, SuspendCall fn) {
+        runSuspend(call, fn, result -> new JSObject());
+    }
+
+    // Bridges a Kotlin suspend function to a PluginCall: resolves on success, rejects on failure.
+    private void runSuspend(PluginCall call, SuspendCall fn, ResultMapper mapper) {
         Continuation<Object> cont = new Continuation<Object>() {
             @Override
             public CoroutineContext getContext() {
@@ -164,7 +245,7 @@ public class HealthConnectPlugin extends Plugin {
 
             @Override
             public void resumeWith(Object result) {
-                settle(call, result);
+                settle(call, result, mapper);
             }
         };
         Object immediate;
@@ -177,14 +258,15 @@ public class HealthConnectPlugin extends Plugin {
         // A suspend function that completes without suspending returns its result directly
         // and never calls resumeWith.
         if (immediate != IntrinsicsKt.getCOROUTINE_SUSPENDED()) {
-            settle(call, immediate);
+            settle(call, immediate, mapper);
         }
     }
 
-    private void settle(PluginCall call, Object result) {
+    private void settle(PluginCall call, Object result, ResultMapper mapper) {
         try {
             ResultKt.throwOnFailure(result);
-            call.resolve();
+            JSObject ret = mapper.map(result);
+            if (ret != null) call.resolve(ret);
         } catch (Throwable t) {
             call.reject(t.getMessage() == null ? "health connect error" : t.getMessage());
         }

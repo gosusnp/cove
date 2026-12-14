@@ -4,6 +4,7 @@
 <resources>
     <!-- Declares Health Connect permissions so Cove appears in the HC app list. -->
     <array name="health_permissions">
+        <item>android.permission.health.READ_EXERCISE</item>
         <item>android.permission.health.WRITE_EXERCISE</item>
     </array>
 </resources>

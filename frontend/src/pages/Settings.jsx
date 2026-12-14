@@ -29,6 +29,7 @@ import {
 	requestHealthConnectPermission,
 } from "../lib/healthConnect.js";
 import {
+	clearLastHealthConnectImport,
 	clearLastHealthConnectSync,
 	getLastHealthConnectSync,
 	syncHealthConnect,
@@ -120,6 +121,8 @@ export function Settings() {
 
 	// ── Health Connect ───────────────────────────────────────────────────
 	const hcEnabled = useSignal(false);
+	const hcImportEnabled = useSignal(false);
+	const hcAnyEnabled = hcEnabled.value || hcImportEnabled.value;
 	const hcEnabling = useSignal(false);
 	const hcStatusMsg = useSignal("");
 	const hcPermissionDenied = useSignal(false);
@@ -130,6 +133,8 @@ export function Settings() {
 	useEffect(() => {
 		if (!isAndroid) return;
 		hcEnabled.value = localStorage.getItem("hc_sync_enabled") === "true";
+		hcImportEnabled.value =
+			localStorage.getItem("hc_import_enabled") === "true";
 		hcLastSync.value = getLastHealthConnectSync();
 	}, []);
 
@@ -147,13 +152,29 @@ export function Settings() {
 		}
 	}
 
-	async function handleHCToggle(enabled) {
+	// Each direction has its own switch, permission and storage key: "write"
+	// exports Cove sessions, "read" imports sessions other apps recorded.
+	const hcDirections = {
+		write: {
+			key: "hc_sync_enabled",
+			enabled: hcEnabled,
+			clearLast: clearLastHealthConnectSync,
+		},
+		read: {
+			key: "hc_import_enabled",
+			enabled: hcImportEnabled,
+			clearLast: clearLastHealthConnectImport,
+		},
+	};
+
+	async function handleHCToggle(access, enabled) {
+		const dir = hcDirections[access];
 		if (!enabled) {
-			localStorage.removeItem("hc_sync_enabled");
-			clearLastHealthConnectSync();
-			hcLastSync.value = null;
+			localStorage.removeItem(dir.key);
+			dir.clearLast();
+			hcLastSync.value = getLastHealthConnectSync();
 			hcSyncError.value = "";
-			hcEnabled.value = false;
+			dir.enabled.value = false;
 			hcStatusMsg.value = "";
 			hcPermissionDenied.value = false;
 			return;
@@ -167,10 +188,10 @@ export function Settings() {
 				hcStatusMsg.value = "Health Connect is not installed on this device.";
 				return;
 			}
-			const granted = await requestHealthConnectPermission();
+			const granted = await requestHealthConnectPermission(access);
 			if (granted) {
-				localStorage.setItem("hc_sync_enabled", "true");
-				hcEnabled.value = true;
+				localStorage.setItem(dir.key, "true");
+				dir.enabled.value = true;
 				runHCSync(true);
 			} else {
 				hcStatusMsg.value =
@@ -404,15 +425,23 @@ export function Settings() {
 
 			{isAndroid && (
 				<Section title="Health Connect">
-					<Row
-						label="Sync workouts"
-						last={!hcStatusMsg.value && !hcEnabled.value}
-					>
+					<Row label="Sync workouts">
 						<Switch
 							checked={hcEnabled.value}
-							onCheckedChange={handleHCToggle}
+							onCheckedChange={(on) => handleHCToggle("write", on)}
 							disabled={hcEnabling.value}
 							aria-label="Sync workouts with Health Connect"
+						/>
+					</Row>
+					<Row
+						label="Import workouts"
+						last={!hcStatusMsg.value && !hcAnyEnabled}
+					>
+						<Switch
+							checked={hcImportEnabled.value}
+							onCheckedChange={(on) => handleHCToggle("read", on)}
+							disabled={hcEnabling.value}
+							aria-label="Import workouts from Health Connect"
 						/>
 					</Row>
 					{hcStatusMsg.value && (
@@ -422,7 +451,7 @@ export function Settings() {
 									{hcStatusMsg.value}
 								</span>
 							}
-							last={!hcPermissionDenied.value && !hcEnabled.value}
+							last={!hcPermissionDenied.value && !hcAnyEnabled}
 						>
 							{hcPermissionDenied.value && (
 								<Button
@@ -435,7 +464,7 @@ export function Settings() {
 							)}
 						</Row>
 					)}
-					{hcEnabled.value && (
+					{hcAnyEnabled && (
 						<>
 							<Row label="Last sync">
 								<span class="text-sm" style={{ color: "var(--color-muted)" }}>

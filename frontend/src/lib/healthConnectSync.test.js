@@ -10,14 +10,17 @@ vi.mock("./api.js", () => ({ apiFetch: vi.fn() }));
 vi.mock("./healthConnect.js", () => ({
 	writeExerciseSessions: vi.fn(async () => {}),
 	deleteExerciseSessions: vi.fn(async () => {}),
+	readExerciseSessions: vi.fn(),
 }));
 
 import { apiFetch } from "./api.js";
 import {
 	deleteExerciseSessions,
+	readExerciseSessions,
 	writeExerciseSessions,
 } from "./healthConnect.js";
 import {
+	getLastHealthConnectSync,
 	removeFromHealthConnect,
 	syncHealthConnect,
 	toHealthConnectRecord,
@@ -205,5 +208,255 @@ describe("removeFromHealthConnect", () => {
 		localStorage.setItem("hc_sync_enabled", "true");
 		deleteExerciseSessions.mockRejectedValueOnce(new Error("boom"));
 		await expect(removeFromHealthConnect(7)).resolves.toBeUndefined();
+	});
+});
+
+describe("importing from Health Connect", () => {
+	const DAY = 24 * 3600_000;
+	const OWN = "dev.pgnd.cove";
+
+	const hcRecord = (overrides = {}) => ({
+		id: "hc-1",
+		clientRecordId: null,
+		packageName: "com.withings.wiscale2",
+		exerciseType: 51,
+		startTime: hoursAgo(5),
+		endTime: hoursAgo(4),
+		...overrides,
+	});
+	const imported = (overrides = {}) => ({
+		id: 40,
+		source: "health_connect",
+		health_connect_id: "hc-1",
+		started_at: hoursAgo(5),
+		completed_at: hoursAgo(4),
+		...overrides,
+	});
+
+	// Routes apiFetch: sessions is the list response; others record writes.
+	function setup({ sessions = [], deleteStatus = 204, patchOk = true } = {}) {
+		apiFetch.mockImplementation(async (_url, opts = {}) => {
+			if (opts.method === "PATCH")
+				return { ok: patchOk, status: patchOk ? 200 : 500 };
+			if (opts.method === "DELETE") {
+				return { ok: deleteStatus < 300, status: deleteStatus };
+			}
+			return { ok: true, json: async () => sessions };
+		});
+	}
+	const calls = (method) =>
+		apiFetch.mock.calls.filter(([, o]) => o?.method === method);
+
+	beforeEach(() => {
+		localStorage.setItem("hc_import_enabled", "true");
+		readExerciseSessions.mockResolvedValue({ ownPackage: OWN, records: [] });
+		setup();
+	});
+
+	it("does nothing when neither direction is enabled", async () => {
+		localStorage.clear();
+		expect(await syncHealthConnect()).toBe(0);
+		expect(readExerciseSessions).not.toHaveBeenCalled();
+	});
+
+	it("reads the 30 day window and upserts other apps' sessions", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord()],
+		});
+		const before = Date.now();
+		expect(await syncHealthConnect()).toBe(1);
+
+		const since = Date.parse(readExerciseSessions.mock.calls[0][0]);
+		expect(before - since).toBeGreaterThanOrEqual(30 * DAY - 5000);
+		expect(before - since).toBeLessThanOrEqual(30 * DAY + 5000);
+
+		const [[url, opts]] = calls("PATCH");
+		expect(url).toBe("/api/sessions/health-connect/hc-1");
+		expect(JSON.parse(opts.body)).toMatchObject({
+			hc_exercise_type: 51,
+			source_activity: "EXERCISE_TYPE_51",
+			duration_s: 3600,
+		});
+		expect(localStorage.getItem("hc_last_import_ts")).not.toBeNull();
+	});
+
+	it("skips Cove's own records by package name and by clientRecordId", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [
+				hcRecord({ id: "a", packageName: OWN }),
+				hcRecord({ id: "b", clientRecordId: "cove-12" }),
+				hcRecord({ id: "c" }),
+			],
+		});
+		await syncHealthConnect();
+		expect(calls("PATCH").map(([u]) => u)).toEqual([
+			"/api/sessions/health-connect/c",
+		]);
+	});
+
+	it("leaves records alone when Cove already has the same times", async () => {
+		const rec = hcRecord();
+		readExerciseSessions.mockResolvedValue({ ownPackage: OWN, records: [rec] });
+		setup({
+			sessions: [
+				imported({ started_at: rec.startTime, completed_at: rec.endTime }),
+			],
+		});
+		expect(await syncHealthConnect()).toBe(0);
+		expect(calls("PATCH")).toHaveLength(0);
+	});
+
+	it("re-imports a record whose times changed in Health Connect", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord({ endTime: hoursAgo(3) })],
+		});
+		setup({ sessions: [imported()] });
+		await syncHealthConnect();
+		expect(calls("PATCH")).toHaveLength(1);
+	});
+
+	it("deletes imported sessions that are gone from Health Connect", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord({ id: "hc-keep" })],
+		});
+		setup({
+			sessions: [
+				imported({ id: 1, health_connect_id: "hc-gone" }),
+				imported({ id: 2, health_connect_id: "hc-keep" }),
+			],
+		});
+		await syncHealthConnect();
+		expect(calls("DELETE").map(([u]) => u)).toEqual([
+			"/api/sessions/health-connect/hc-gone",
+		]);
+	});
+
+	it("never deletes Cove-authored sessions", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord({ id: "hc-other" })],
+		});
+		setup({
+			sessions: [
+				session({ id: 3, health_connect_id: "hc-linked", source: "cove" }),
+			],
+		});
+		await syncHealthConnect();
+		expect(calls("DELETE")).toHaveLength(0);
+	});
+
+	it("keeps imported sessions near the edge of the read window", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord({ id: "hc-other" })],
+		});
+		setup({
+			sessions: [
+				imported({
+					health_connect_id: "hc-old",
+					started_at: new Date(Date.now() - 29.5 * DAY).toISOString(),
+				}),
+			],
+		});
+		await syncHealthConnect();
+		expect(calls("DELETE")).toHaveLength(0);
+	});
+
+	it("deletes nothing when Health Connect returns no records", async () => {
+		setup({ sessions: [imported()] });
+		await syncHealthConnect();
+		expect(calls("DELETE")).toHaveLength(0);
+	});
+
+	it("skips the whole pass when the installed app cannot read", async () => {
+		readExerciseSessions.mockResolvedValue(null);
+		setup({ sessions: [imported()] });
+		expect(await syncHealthConnect()).toBe(0);
+		expect(apiFetch).not.toHaveBeenCalled();
+		expect(localStorage.getItem("hc_last_import_ts")).toBeNull();
+	});
+
+	it("treats a 404 on delete as already gone", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord({ id: "hc-other" })],
+		});
+		setup({
+			sessions: [imported({ health_connect_id: "hc-gone" })],
+			deleteStatus: 404,
+		});
+		// One new record imported plus the 404 delete, which still counts as gone.
+		await expect(syncHealthConnect()).resolves.toBe(2);
+	});
+
+	it("fails and leaves the import time untouched when an upsert fails", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord()],
+		});
+		setup({ patchOk: false });
+		await expect(syncHealthConnect()).rejects.toThrow();
+		expect(localStorage.getItem("hc_last_import_ts")).toBeNull();
+	});
+
+	it("finishes the pass when one record fails, then reports it", async () => {
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord({ id: "bad" }), hcRecord({ id: "good" })],
+		});
+		apiFetch.mockImplementation(async (url, opts = {}) => {
+			if (opts.method === "PATCH") {
+				return url.endsWith("/bad")
+					? { ok: false, status: 400 }
+					: { ok: true, status: 200 };
+			}
+			if (opts.method === "DELETE") return { ok: true, status: 204 };
+			return {
+				ok: true,
+				json: async () => [imported({ health_connect_id: "hc-gone" })],
+			};
+		});
+		await expect(syncHealthConnect()).rejects.toThrow(
+			"1 session(s) failed to sync",
+		);
+		expect(calls("PATCH")).toHaveLength(2);
+		expect(calls("DELETE")).toHaveLength(1);
+		expect(localStorage.getItem("hc_last_import_ts")).toBeNull();
+	});
+
+	it("still imports when the write direction fails", async () => {
+		localStorage.setItem("hc_sync_enabled", "true");
+		writeExerciseSessions.mockRejectedValueOnce(new Error("write failed"));
+		readExerciseSessions.mockResolvedValue({
+			ownPackage: OWN,
+			records: [hcRecord()],
+		});
+		apiFetch.mockImplementation(async (_url, opts = {}) => {
+			if (opts.method === "PATCH") return { ok: true, status: 200 };
+			return { ok: true, json: async () => [session()] };
+		});
+		await expect(syncHealthConnect()).rejects.toThrow("write failed");
+		expect(calls("PATCH")).toHaveLength(1);
+		expect(localStorage.getItem("hc_last_sync_ts")).toBeNull();
+	});
+
+	it("keeps the write watermark separate from the import time", async () => {
+		localStorage.setItem("hc_sync_enabled", "true");
+		const old = new Date(Date.now() - 3600_000).toISOString();
+		localStorage.setItem("hc_last_sync_ts", old);
+		localStorage.setItem("hc_last_import_ts", new Date().toISOString());
+		respondWith([]);
+		await syncHealthConnect();
+		// The write pass resumed from its own timestamp, not the newer import one.
+		const url = apiFetch.mock.calls[0][0];
+		const since = Date.parse(
+			new URL(url, "http://x").searchParams.get("updated_since"),
+		);
+		expect(since).toBeLessThan(Date.parse(old));
+		expect(getLastHealthConnectSync()).not.toBe(old);
 	});
 });
