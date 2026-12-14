@@ -210,9 +210,12 @@ func (s *WorkoutSessionStore) SetHealthConnectID(ctx context.Context, q Querier,
 type HealthConnectSessionParams struct {
 	SourceActivity *string
 	Activity       *string
-	DurationS      *int
-	StartedAt      *time.Time
-	CompletedAt    *time.Time
+	// DefaultActivity is used as the activity on insert when Activity is nil.
+	// It is ignored on conflict so user edits to the activity survive re-syncs.
+	DefaultActivity *string
+	DurationS       *int
+	StartedAt       *time.Time
+	CompletedAt     *time.Time
 }
 
 // UpsertHealthConnect creates or updates a session keyed on its Health Connect
@@ -229,10 +232,10 @@ func (s *WorkoutSessionStore) UpsertHealthConnect(ctx context.Context, q Querier
 			health_connect_id, source, source_activity,
 			activity, duration_s,
 			started_at, completed_at
-		) VALUES ($1, $2, 'health_connect', $3, $4, $5, $6, $7)
+		) VALUES ($1, $2, 'health_connect', $3, COALESCE($4, $8), $5, $6, $7)
 		ON CONFLICT (health_connect_id) DO UPDATE SET
 			source_activity = COALESCE(EXCLUDED.source_activity, workout_sessions.source_activity),
-			activity        = COALESCE(EXCLUDED.activity,         workout_sessions.activity),
+			activity        = COALESCE($4,                        workout_sessions.activity),
 			duration_s      = COALESCE(EXCLUDED.duration_s,       workout_sessions.duration_s),
 			started_at      = COALESCE(EXCLUDED.started_at,       workout_sessions.started_at),
 			completed_at    = COALESCE(EXCLUDED.completed_at,     workout_sessions.completed_at)
@@ -242,6 +245,7 @@ func (s *WorkoutSessionStore) UpsertHealthConnect(ctx context.Context, q Querier
 		hcID, p.SourceActivity,
 		p.Activity, p.DurationS,
 		p.StartedAt, p.CompletedAt,
+		p.DefaultActivity,
 	).Scan(&id, &created)
 	if isUniqueViolationOn(err, openSessionIndex) {
 		return nil, false, ErrOpenSessionExists

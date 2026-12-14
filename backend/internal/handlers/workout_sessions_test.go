@@ -884,6 +884,106 @@ func TestWorkoutSessionHandler_UpsertHealthConnect(t *testing.T) {
 		}
 	})
 
+	t.Run("maps hc_exercise_type to a Cove activity", func(t *testing.T) {
+		cases := []struct {
+			name string
+			body map[string]any
+			want string
+		}{
+			{"mapped type", map[string]any{"hc_exercise_type": 51}, "Climbing"},
+			{"unmapped type", map[string]any{"hc_exercise_type": 9999}, "Workout"},
+			{"other workout", map[string]any{"hc_exercise_type": 0}, "Workout"},
+			{"explicit activity wins", map[string]any{"hc_exercise_type": 51, "activity": "Bouldering"}, "Bouldering"},
+		}
+		for i, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				app := NewTestApp(t)
+				u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+				r := app.AuthRequest(http.MethodPatch, fmt.Sprintf("/api/sessions/health-connect/hc-map-%d", i), mustJSON(t, tc.body), u1)
+				w := app.Do(r)
+				if w.Code != http.StatusCreated {
+					t.Fatalf("got status %d, want %d", w.Code, http.StatusCreated)
+				}
+				var got struct {
+					Activity *string `json:"activity"`
+				}
+				DecodeJSON(t, w, &got)
+				if got.Activity == nil || *got.Activity != tc.want {
+					t.Errorf("got activity %v, want %q", got.Activity, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("re-sync keeps an activity the user edited", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		hcPath := "/api/sessions/health-connect/hc-edit"
+
+		w := app.Do(app.AuthRequest(http.MethodPatch, hcPath, mustJSON(t, map[string]any{"hc_exercise_type": 51}), u1))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("import: got status %d, want %d", w.Code, http.StatusCreated)
+		}
+		var created struct {
+			ID int64 `json:"id"`
+		}
+		DecodeJSON(t, w, &created)
+
+		w = app.Do(app.AuthRequest(http.MethodPatch, fmt.Sprintf("/api/sessions/%d", created.ID), mustJSON(t, map[string]any{"activity": "Bouldering"}), u1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("rename: got status %d, want %d", w.Code, http.StatusOK)
+		}
+
+		activityAfter := func(body map[string]any) string {
+			t.Helper()
+			w := app.Do(app.AuthRequest(http.MethodPatch, hcPath, mustJSON(t, body), u1))
+			if w.Code != http.StatusOK {
+				t.Fatalf("resend: got status %d, want %d", w.Code, http.StatusOK)
+			}
+			var got struct {
+				Activity *string `json:"activity"`
+			}
+			DecodeJSON(t, w, &got)
+			if got.Activity == nil {
+				return ""
+			}
+			return *got.Activity
+		}
+
+		if got := activityAfter(map[string]any{"hc_exercise_type": 51}); got != "Bouldering" {
+			t.Errorf("same type: got activity %q, want Bouldering", got)
+		}
+		if got := activityAfter(map[string]any{"hc_exercise_type": 0}); got != "Bouldering" {
+			t.Errorf("other workout: got activity %q, want Bouldering", got)
+		}
+		if got := activityAfter(map[string]any{"hc_exercise_type": 56}); got != "Bouldering" {
+			t.Errorf("changed type: got activity %q, want Bouldering", got)
+		}
+		if got := activityAfter(map[string]any{"hc_exercise_type": 56, "activity": "Run"}); got != "Run" {
+			t.Errorf("explicit activity: got %q, want Run", got)
+		}
+	})
+
+	t.Run("re-sending the same record does not duplicate it", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		body := map[string]any{"hc_exercise_type": 56}
+		for i, want := range []int{http.StatusCreated, http.StatusOK} {
+			r := app.AuthRequest(http.MethodPatch, "/api/sessions/health-connect/hc-dup", mustJSON(t, body), u1)
+			if w := app.Do(r); w.Code != want {
+				t.Fatalf("call %d: got status %d, want %d", i, w.Code, want)
+			}
+		}
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions", nil, u1))
+		var list []struct {
+			ID int64 `json:"id"`
+		}
+		DecodeJSON(t, w, &list)
+		if len(list) != 1 {
+			t.Errorf("got %d sessions, want 1", len(list))
+		}
+	})
+
 	t.Run("invalid body returns 400", func(t *testing.T) {
 		app := NewTestApp(t)
 		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")

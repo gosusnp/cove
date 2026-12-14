@@ -209,9 +209,15 @@ func toResponse(r *http.Request, ws *domain.WorkoutSession) (*workoutSessionResp
 	return resp, err
 }
 
+// healthConnectSessionRequest is the body of the Health Connect import upsert.
+// Activity is applied on insert and update and overrides HCExerciseType.
+// HCExerciseType is the raw Health Connect EXERCISE_TYPE_* integer; the backend
+// maps it to a Cove activity used only when the session is first created, so
+// later edits to the activity are never overwritten.
 type healthConnectSessionRequest struct {
 	SourceActivity *string    `json:"source_activity,omitempty"`
 	Activity       *string    `json:"activity,omitempty"`
+	HCExerciseType *int       `json:"hc_exercise_type,omitempty"`
 	DurationS      *int       `json:"duration_s,omitempty"`
 	StartedAt      *time.Time `json:"started_at,omitempty"`
 	CompletedAt    *time.Time `json:"completed_at,omitempty"`
@@ -224,12 +230,18 @@ func (h *WorkoutSessionHandler) upsertHealthConnect(w http.ResponseWriter, r *ht
 		jsonError(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
+	var defaultActivity *string
+	if req.HCExerciseType != nil {
+		a := domain.ActivityFromHealthConnectType(*req.HCExerciseType)
+		defaultActivity = &a
+	}
 	ws, created, err := h.svc.UpsertHealthConnect(r.Context(), hcID, service.HealthConnectSessionParams{
-		SourceActivity: req.SourceActivity,
-		Activity:       req.Activity,
-		DurationS:      req.DurationS,
-		StartedAt:      req.StartedAt,
-		CompletedAt:    req.CompletedAt,
+		SourceActivity:  req.SourceActivity,
+		Activity:        req.Activity,
+		DefaultActivity: defaultActivity,
+		DurationS:       req.DurationS,
+		StartedAt:       req.StartedAt,
+		CompletedAt:     req.CompletedAt,
 	})
 	if errors.Is(err, service.ErrOpenSessionExists) {
 		jsonError(w, "you already have an open session; end it before importing a session without a completion time", http.StatusConflict)

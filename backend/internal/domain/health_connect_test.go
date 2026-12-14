@@ -42,3 +42,36 @@ func TestHealthConnectMapKeysAreKnownActivities(t *testing.T) {
 		}
 	}
 }
+
+func TestActivityFromHealthConnectType(t *testing.T) {
+	tests := []struct {
+		hcType int
+		want   string
+	}{
+		{51, "Climbing"},
+		{56, "Run"},
+		{70, "Weightlifting"},
+		{81, "Weightlifting"},
+		{73, "Swimming"},
+		{0, DefaultImportedActivity},
+		{9999, DefaultImportedActivity},
+	}
+	for _, tt := range tests {
+		if got := ActivityFromHealthConnectType(tt.hcType); got != tt.want {
+			t.Errorf("ActivityFromHealthConnectType(%d) = %q, want %q", tt.hcType, got, tt.want)
+		}
+	}
+}
+
+// Every canonical activity must round-trip: writing it to Health Connect and
+// reading it back should not turn it into a different activity.
+func TestHealthConnectMappingRoundTrip(t *testing.T) {
+	for hcType, activity := range activityByHCType {
+		a := activity
+		back := HealthConnectExerciseType(&a)
+		if ActivityFromHealthConnectType(back) != activity {
+			t.Errorf("hc type %d -> %q -> hc type %d -> %q, want %q",
+				hcType, activity, back, ActivityFromHealthConnectType(back), activity)
+		}
+	}
+}

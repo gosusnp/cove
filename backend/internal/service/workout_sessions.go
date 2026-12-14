@@ -387,9 +387,12 @@ func (s *WorkoutSessionService) Patch(ctx context.Context, id domain.WorkoutSess
 type HealthConnectSessionParams struct {
 	SourceActivity *string
 	Activity       *string
-	DurationS      *int
-	StartedAt      *time.Time
-	CompletedAt    *time.Time
+	// DefaultActivity seeds the activity on insert only; it never overwrites
+	// an existing session.
+	DefaultActivity *string
+	DurationS       *int
+	StartedAt       *time.Time
+	CompletedAt     *time.Time
 }
 
 // UpsertHealthConnect creates or updates a workout session keyed on its Health
@@ -405,11 +408,12 @@ func (s *WorkoutSessionService) UpsertHealthConnect(ctx context.Context, hcID st
 	err := withScopedTx(ctx, s.db, func(q store.Querier) error {
 		var err error
 		ws, created, err = s.store.UpsertHealthConnect(ctx, q, id.UserID, id.OrgID, hcID, store.HealthConnectSessionParams{
-			SourceActivity: p.SourceActivity,
-			Activity:       p.Activity,
-			DurationS:      p.DurationS,
-			StartedAt:      p.StartedAt,
-			CompletedAt:    p.CompletedAt,
+			SourceActivity:  p.SourceActivity,
+			Activity:        p.Activity,
+			DefaultActivity: p.DefaultActivity,
+			DurationS:       p.DurationS,
+			StartedAt:       p.StartedAt,
+			CompletedAt:     p.CompletedAt,
 		})
 		return err
 	})
