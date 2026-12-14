@@ -50,6 +50,11 @@ android.build:
 android.dev:
 	npm run cap:dev
 
+# Like android.dev, but also disables OTA autoUpdate in the synced Android
+# config so the app keeps the locally built bundle instead of the production one.
+android.dev-local:
+	npm run cap:dev-local
+
 android.run:
 	npm run cap:run
 
@@ -57,4 +62,4 @@ install:
 	npm install
 	npx playwright install --with-deps
 
-.PHONY: run watch build preview lint fmt fmt-check license-fix license-check test test.e2e e2e.ui fix check install ota-bundle android.build android.dev android.run
+.PHONY: run watch build preview lint fmt fmt-check license-fix license-check test test.e2e e2e.ui fix check install ota-bundle android.build android.dev android.dev-local android.run

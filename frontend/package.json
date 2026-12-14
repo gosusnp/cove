@@ -13,6 +13,7 @@
 		"build:ota-bundle": "npm run build:mobile && node scripts/zip-mobile.mjs dist-mobile ../backend/mobile.zip",
 		"cap:sync": "npm run build:mobile && npx cap sync android",
 		"cap:dev": "npm run build:mobile-dev && npx cap sync android && npx cap run android",
+		"cap:dev-local": "npm run build:mobile-dev && npx cap sync android && node scripts/disable-ota.mjs && npx cap run android --no-sync",
 		"cap:run": "npx cap run android",
 		"preview": "vite preview",
 		"lint": "biome lint .",

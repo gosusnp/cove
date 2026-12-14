@@ -83,6 +83,9 @@ android.build:
 android.dev:
 	$(MAKE) -C frontend android.dev
 
+android.dev-local:
+	$(MAKE) -C frontend android.dev-local
+
 android.run:
 	$(MAKE) -C frontend android.run
 
@@ -98,4 +101,4 @@ android.pre-commit:
 android.bundle:
 	$(MAKE) -C android bundle
 
-.PHONY: preview dev build check fix test.e2e devenv.up devenv.down devenv.reset backend.build backend.check backend.fix backend.run backend.watch frontend.build frontend.check frontend.fix frontend.run frontend.watch frontend.ota-bundle android.build android.dev android.run android.check android.fix
+.PHONY: preview dev build check fix test.e2e devenv.up devenv.down devenv.reset backend.build backend.check backend.fix backend.run backend.watch frontend.build frontend.check frontend.fix frontend.run frontend.watch frontend.ota-bundle android.build android.dev android.dev-local android.run android.check android.fix
