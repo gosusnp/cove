@@ -43,6 +43,7 @@ type sessionResp struct {
 	SessionNotes     *string                 `json:"session_notes,omitempty"`
 	ProgramStructure *string                 `json:"program_structure,omitempty"`
 	Labels           []string                `json:"labels"`
+	HCExerciseType   *int                    `json:"hc_exercise_type"`
 }
 
 func TestWorkoutSessionHandler_Labels(t *testing.T) {
@@ -769,6 +770,21 @@ func TestWorkoutSessionHandler_List_UpdatedSince(t *testing.T) {
 		DecodeJSON(t, w, &got)
 		if len(got) != 1 {
 			t.Errorf("got %d sessions, want 1", len(got))
+		}
+	})
+
+	t.Run("includes the Health Connect exercise type", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		activity := "Weightlifting"
+		app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{Activity: &activity})
+
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions", nil, u1))
+
+		var got []sessionResp
+		DecodeJSON(t, w, &got)
+		if len(got) != 1 || got[0].HCExerciseType == nil || *got[0].HCExerciseType != 81 {
+			t.Errorf("got %+v, want hc_exercise_type 81", got)
 		}
 	})
 

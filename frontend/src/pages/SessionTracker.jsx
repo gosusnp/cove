@@ -27,6 +27,7 @@ import {
 	serializeBoulderingEntries,
 } from "./BoulderingTracker.jsx";
 import { apiFetch } from "../lib/api.js";
+import { syncHealthConnectQuietly } from "../lib/healthConnectSync.js";
 import { ActivityPicker } from "../components/shared/ActivityPicker.jsx";
 import {
 	convertFitnessWeight,
@@ -424,6 +425,8 @@ export function SessionTracker() {
 			});
 			if (!r.ok) throw new Error("Failed to save session");
 			localStorage.removeItem("cove_active_workout_session");
+			// Completed sessions sync on end; open ones are never sent.
+			syncHealthConnectQuietly();
 			route(`/sessions/${sessionId.value}`);
 		} catch (err) {
 			saving.value = false;

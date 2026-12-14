@@ -8,6 +8,8 @@ const HealthConnect = registerPlugin("HealthConnect", {
 		isAvailable: async () => ({ available: false }),
 		requestPermission: async () => ({ granted: false }),
 		openSettings: async () => {},
+		writeExerciseSessions: async () => {},
+		deleteExerciseSessions: async () => {},
 	},
 });
 
@@ -26,4 +28,16 @@ export async function requestHealthConnectPermission() {
 export async function openHealthConnectSettings() {
 	if (Capacitor.getPlatform() !== "android") return;
 	await HealthConnect.openSettings();
+}
+
+// Upserts sessions: [{ id, startTime, endTime, exerciseType, version }].
+export async function writeExerciseSessions(sessions) {
+	if (Capacitor.getPlatform() !== "android") return;
+	await HealthConnect.writeExerciseSessions({ sessions });
+}
+
+// Deletes previously written sessions by Cove session id.
+export async function deleteExerciseSessions(ids) {
+	if (Capacitor.getPlatform() !== "android") return;
+	await HealthConnect.deleteExerciseSessions({ ids });
 }

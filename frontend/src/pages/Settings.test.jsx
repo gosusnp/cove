@@ -11,6 +11,13 @@ import {
 	openHealthConnectSettings,
 	requestHealthConnectPermission,
 } from "../lib/healthConnect.js";
+import { syncHealthConnect } from "../lib/healthConnectSync.js";
+
+vi.mock("../lib/healthConnectSync.js", () => ({
+	syncHealthConnect: vi.fn(async () => 0),
+	getLastHealthConnectSync: vi.fn(() => null),
+	clearLastHealthConnectSync: vi.fn(),
+}));
 
 vi.mock("../lib/healthConnect.js", () => ({
 	isHealthConnectAvailable: vi.fn(),
@@ -559,6 +566,27 @@ describe("Settings", () => {
 						name: "Sync workouts with Health Connect",
 					}),
 				).toHaveAttribute("aria-checked", "true");
+			});
+
+			it("shows sync controls and runs a sync when enabled", async () => {
+				localStorage.setItem("hc_sync_enabled", "true");
+				renderSettings();
+				expect(screen.getByText("Never")).toBeInTheDocument();
+				fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+				await waitFor(() =>
+					expect(syncHealthConnect).toHaveBeenCalledWith({ full: false }),
+				);
+				fireEvent.click(screen.getByRole("button", { name: "Sync history" }));
+				await waitFor(() =>
+					expect(syncHealthConnect).toHaveBeenCalledWith({ full: true }),
+				);
+			});
+
+			it("hides sync controls when sync is disabled", () => {
+				renderSettings();
+				expect(
+					screen.queryByRole("button", { name: "Sync now" }),
+				).not.toBeInTheDocument();
 			});
 
 			it("enables sync when HC is available and permission is granted", async () => {

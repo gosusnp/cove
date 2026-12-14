@@ -149,6 +149,7 @@ type workoutSessionResponse struct {
 	HealthConnectID    *string                 `json:"health_connect_id,omitempty"`
 	Source             string                  `json:"source"`
 	SourceActivity     *string                 `json:"source_activity,omitempty"`
+	HCExerciseType     int                     `json:"hc_exercise_type"`
 	CreatedBy          domain.UserID           `json:"created_by"`
 	CreatedAt          time.Time               `json:"created_at"`
 	UpdatedBy          *domain.UserID          `json:"updated_by,omitempty"`
@@ -188,6 +189,7 @@ func toResponse(r *http.Request, ws *domain.WorkoutSession) (*workoutSessionResp
 		HealthConnectID:    ws.HealthConnectID,
 		Source:             ws.Source,
 		SourceActivity:     ws.SourceActivity,
+		HCExerciseType:     domain.HealthConnectExerciseType(ws.Activity),
 		CreatedBy:          ws.CreatedBy,
 		CreatedAt:          ws.CreatedAt,
 		UpdatedBy:          ws.UpdatedBy,

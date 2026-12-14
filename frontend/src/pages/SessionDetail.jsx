@@ -20,6 +20,10 @@ import {
 } from "../components/ui/Tooltip.jsx";
 import { useDialog } from "../hooks/useDialog.js";
 import { apiFetch } from "../lib/api.js";
+import {
+	removeFromHealthConnect,
+	syncHealthConnectQuietly,
+} from "../lib/healthConnectSync.js";
 import { ActivityPicker } from "../components/shared/ActivityPicker.jsx";
 import { TagSelector } from "../components/ui/TagSelector.jsx";
 import { useSessionLabels } from "../hooks/useSessionLabels.js";
@@ -106,6 +110,9 @@ export function SessionDetail({ sessionId, onDelete }) {
 	const labelsSaveError = useSignal("");
 	const completedAtSaveError = useSignal("");
 
+	// Edits (times, duration, activity) bump updated_at; push them when leaving.
+	useEffect(() => syncHealthConnectQuietly, []);
+
 	useEffect(() => {
 		if (!user || !sessionId) return;
 		loading.value = true;
@@ -156,6 +163,7 @@ export function SessionDetail({ sessionId, onDelete }) {
 			method: "DELETE",
 		});
 		if (!r.ok) throw new Error("Failed to delete session");
+		removeFromHealthConnect(sessionId);
 		onDelete(sessionId);
 	}
 

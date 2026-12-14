@@ -28,6 +28,11 @@ import {
 	openHealthConnectSettings,
 	requestHealthConnectPermission,
 } from "../lib/healthConnect.js";
+import {
+	clearLastHealthConnectSync,
+	getLastHealthConnectSync,
+	syncHealthConnect,
+} from "../lib/healthConnectSync.js";
 
 function initials(user) {
 	if (user.display_name) {
@@ -118,15 +123,36 @@ export function Settings() {
 	const hcEnabling = useSignal(false);
 	const hcStatusMsg = useSignal("");
 	const hcPermissionDenied = useSignal(false);
+	const hcSyncing = useSignal(false);
+	const hcSyncError = useSignal("");
+	const hcLastSync = useSignal(null);
 
 	useEffect(() => {
 		if (!isAndroid) return;
 		hcEnabled.value = localStorage.getItem("hc_sync_enabled") === "true";
+		hcLastSync.value = getLastHealthConnectSync();
 	}, []);
+
+	// full=true re-pushes everything inside Health Connect's 30 day window.
+	async function runHCSync(full) {
+		hcSyncing.value = true;
+		hcSyncError.value = "";
+		try {
+			await syncHealthConnect({ full });
+			hcLastSync.value = getLastHealthConnectSync();
+		} catch {
+			hcSyncError.value = "Sync failed. Try again.";
+		} finally {
+			hcSyncing.value = false;
+		}
+	}
 
 	async function handleHCToggle(enabled) {
 		if (!enabled) {
 			localStorage.removeItem("hc_sync_enabled");
+			clearLastHealthConnectSync();
+			hcLastSync.value = null;
+			hcSyncError.value = "";
 			hcEnabled.value = false;
 			hcStatusMsg.value = "";
 			hcPermissionDenied.value = false;
@@ -145,6 +171,7 @@ export function Settings() {
 			if (granted) {
 				localStorage.setItem("hc_sync_enabled", "true");
 				hcEnabled.value = true;
+				runHCSync(true);
 			} else {
 				hcStatusMsg.value =
 					"Permission denied. Open Health Connect and grant access under App permissions.";
@@ -377,7 +404,10 @@ export function Settings() {
 
 			{isAndroid && (
 				<Section title="Health Connect">
-					<Row label="Sync workouts" last={!hcStatusMsg.value}>
+					<Row
+						label="Sync workouts"
+						last={!hcStatusMsg.value && !hcEnabled.value}
+					>
 						<Switch
 							checked={hcEnabled.value}
 							onCheckedChange={handleHCToggle}
@@ -392,7 +422,7 @@ export function Settings() {
 									{hcStatusMsg.value}
 								</span>
 							}
-							last={!hcPermissionDenied.value}
+							last={!hcPermissionDenied.value && !hcEnabled.value}
 						>
 							{hcPermissionDenied.value && (
 								<Button
@@ -404,6 +434,44 @@ export function Settings() {
 								</Button>
 							)}
 						</Row>
+					)}
+					{hcEnabled.value && (
+						<>
+							<Row label="Last sync">
+								<span class="text-sm" style={{ color: "var(--color-muted)" }}>
+									{hcLastSync.value ? timeAgo(hcLastSync.value) : "Never"}
+								</span>
+							</Row>
+							{hcSyncError.value && (
+								<Row
+									label={
+										<span style={{ color: "var(--color-error)" }}>
+											{hcSyncError.value}
+										</span>
+									}
+								/>
+							)}
+							<Row label="Sync" last>
+								<div class="flex gap-2">
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={hcSyncing.value}
+										onClick={() => runHCSync(false)}
+									>
+										Sync now
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={hcSyncing.value}
+										onClick={() => runHCSync(true)}
+									>
+										Sync history
+									</Button>
+								</div>
+							</Row>
+						</>
 					)}
 				</Section>
 			)}

@@ -5,6 +5,7 @@ import { useEffect } from "preact/hooks";
 import { LocationProvider, Route, Router, useLocation } from "preact-iso";
 import { AuthProvider, useAuth } from "./Auth.jsx";
 import { Nav } from "./components/shared/Nav.jsx";
+import { syncHealthConnectQuietly } from "./lib/healthConnectSync.js";
 import { AdminServiceAccounts } from "./pages/AdminServiceAccounts.jsx";
 import { DesignElements } from "./pages/DesignElements.jsx";
 import { Exercises } from "./pages/Exercises.jsx";
@@ -37,6 +38,18 @@ function Layout() {
 		(p) => url === p || url.startsWith(`${p}/`),
 	);
 	const isAdminRoute = url === "/admin" || url.startsWith("/admin/");
+
+	// Push Cove sessions to Health Connect on launch and whenever the app returns
+	// to the foreground. No-op unless the user enabled sync on Android.
+	useEffect(() => {
+		if (!user) return;
+		syncHealthConnectQuietly();
+		const onVisible = () => {
+			if (document.visibilityState === "visible") syncHealthConnectQuietly();
+		};
+		document.addEventListener("visibilitychange", onVisible);
+		return () => document.removeEventListener("visibilitychange", onVisible);
+	}, [!!user]);
 
 	useEffect(() => {
 		if (loading) return;
