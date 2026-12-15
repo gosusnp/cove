@@ -192,6 +192,71 @@ describe("syncHealthConnect", () => {
 	});
 });
 
+describe("applying session deletions", () => {
+	const stub = (id) => ({
+		id,
+		deleted: true,
+		deleted_at: hoursAgo(1),
+	});
+
+	beforeEach(() => {
+		localStorage.setItem("hc_sync_enabled", "true");
+	});
+
+	it("asks for tombstones on incremental and full syncs", async () => {
+		respondWith([]);
+		await syncHealthConnect();
+		await syncHealthConnect({ full: true });
+		for (const [url] of apiFetch.mock.calls) {
+			expect(url).toContain("include_deleted=true");
+			expect(url).toContain("updated_since=");
+		}
+	});
+
+	it("routes stubs to delete and live sessions to write", async () => {
+		respondWith([session({ id: 7 }), stub(9)]);
+		expect(await syncHealthConnect()).toBe(2);
+		expect(writeExerciseSessions).toHaveBeenCalledWith([
+			expect.objectContaining({ id: "7" }),
+		]);
+		expect(deleteExerciseSessions).toHaveBeenCalledWith(["9"]);
+	});
+
+	it("deletes when the response has only stubs", async () => {
+		respondWith([stub(3), stub(4)]);
+		expect(await syncHealthConnect()).toBe(2);
+		expect(writeExerciseSessions).not.toHaveBeenCalled();
+		expect(deleteExerciseSessions).toHaveBeenCalledWith(["3", "4"]);
+	});
+
+	it("batches deletes", async () => {
+		respondWith(Array.from({ length: 250 }, (_, i) => stub(i + 1)));
+		await syncHealthConnect();
+		expect(
+			deleteExerciseSessions.mock.calls.map(([ids]) => ids.length),
+		).toEqual([100, 100, 50]);
+	});
+
+	it("does not call delete when there are no stubs", async () => {
+		respondWith([session()]);
+		await syncHealthConnect();
+		expect(deleteExerciseSessions).not.toHaveBeenCalled();
+	});
+
+	it("leaves the last sync time alone when a delete fails", async () => {
+		respondWith([stub(3)]);
+		deleteExerciseSessions.mockRejectedValueOnce(new Error("boom"));
+		await expect(syncHealthConnect()).rejects.toThrow("boom");
+		expect(localStorage.getItem("hc_last_sync_ts")).toBeNull();
+	});
+
+	it("does not treat a stub as a session to write", async () => {
+		respondWith([stub(3)]);
+		await syncHealthConnect();
+		expect(writeExerciseSessions).not.toHaveBeenCalled();
+	});
+});
+
 describe("removeFromHealthConnect", () => {
 	it("deletes by id when enabled", async () => {
 		localStorage.setItem("hc_sync_enabled", "true");

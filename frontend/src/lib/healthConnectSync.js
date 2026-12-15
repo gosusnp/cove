@@ -87,12 +87,18 @@ export function toHealthConnectRecord(s) {
 // Connect, and imports sessions other apps recorded there. A call that
 // overlaps a run in flight shares it, except a full request during an
 // incremental run, which runs after it. Resolves to the number of sessions
-// written, imported or removed. The directions are independent: one failing
-// does not stop the other, and the first error is rethrown afterwards, leaving
-// that direction's timestamp untouched so the next run retries.
+// written, imported or removed. The count is approximate: the overlap re-sends
+// recent edits and re-fetches recent stubs, so an idle run can report more
+// than 0. Callers treat it as informational only. The directions are
+// independent: one failing does not stop the other, and the first error is
+// rethrown afterwards, leaving that direction's timestamp untouched so the next
+// run retries.
 //
-// Sessions deleted in Cove outside this device (web, MCP) or while sync was
-// off are not removed from Health Connect: there is no deletion feed to read.
+// Sessions deleted in Cove, wherever it happened (web, MCP, another device, or
+// while sync was off), reach Health Connect as tombstone stubs in the same
+// response and are deleted by id, so deletes are hard deletes there too. A
+// tombstone only lives as long as the server keeps it; a phone that stays
+// offline longer than that can miss a delete.
 export function syncHealthConnect({ full = false } = {}) {
 	if (!isHealthConnectSyncEnabled() && !isHealthConnectImportEnabled()) {
 		return Promise.resolve(0);
@@ -144,20 +150,33 @@ async function runWrite(full, startedAt) {
 			: Math.max(last - OVERLAP_MS, windowStart);
 
 	const r = await apiFetch(
-		`/api/sessions?updated_since=${encodeURIComponent(new Date(since).toISOString())}`,
+		`/api/sessions?updated_since=${encodeURIComponent(new Date(since).toISOString())}&include_deleted=true`,
 	);
 	if (!r.ok) throw new Error("Failed to fetch sessions");
-	const records = (await r.json())
+	const entries = await r.json();
+	const records = entries
+		.filter((e) => !e.deleted)
 		.map(toHealthConnectRecord)
 		.filter(Boolean)
 		// An edit can touch an old session; it still stays out of the window.
 		.filter((rec) => Date.parse(rec.startTime) >= windowStart);
+	// Deleting by clientRecordId is not bound by the 30 day read window, and
+	// deleting an id that was never written is a no-op. The stubs themselves are
+	// bounded by it: since is clamped to windowStart, so a session deleted more
+	// than 30 days ago is never fetched. It started before it was deleted, so it
+	// falls outside the 30 day window Cove syncs. If an earlier sync had written
+	// it, that record is left behind in Health Connect, where other apps still
+	// see it.
+	const deletedIds = entries.filter((e) => e.deleted).map((e) => String(e.id));
 
 	for (let i = 0; i < records.length; i += BATCH_SIZE) {
 		await writeExerciseSessions(records.slice(i, i + BATCH_SIZE));
 	}
+	for (let i = 0; i < deletedIds.length; i += BATCH_SIZE) {
+		await deleteExerciseSessions(deletedIds.slice(i, i + BATCH_SIZE));
+	}
 	localStorage.setItem(LAST_SYNC_KEY, new Date(startedAt).toISOString());
-	return records.length;
+	return records.length + deletedIds.length;
 }
 
 const pad = (n) => String(n).padStart(2, "0");
