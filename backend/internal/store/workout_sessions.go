@@ -283,17 +283,58 @@ func (s *WorkoutSessionStore) DeleteHealthConnect(ctx context.Context, q Querier
 	return nil
 }
 
+// Delete removes a session. Cove-authored sessions also get a tombstone, in the
+// same statement so the two cannot diverge. Sessions imported from Health
+// Connect are hard deleted with no tombstone: Health Connect is their source of
+// truth, and there is no Health Connect record of Cove's to remove. An existing
+// tombstone for the id (for example after a restore) is kept, so the delete
+// still succeeds. Returns ErrNotFound when nothing was deleted.
 func (s *WorkoutSessionStore) Delete(ctx context.Context, q Querier, orgID domain.OrgID, id domain.WorkoutSessionID) error {
-	res, err := q.ExecContext(ctx, `DELETE FROM cove.workout_sessions WHERE id = $1 AND org_id = $2`, id, orgID)
+	// The tombstone insert is a data-modifying CTE, so it runs even though only
+	// the deleted rows are counted.
+	var n int
+	err := q.QueryRowContext(ctx, `
+		WITH deleted AS (
+			DELETE FROM cove.workout_sessions
+			WHERE id = $1 AND org_id = $2
+			RETURNING id, org_id, user_id, source
+		), tombstone AS (
+			INSERT INTO cove.workout_session_deletions (session_id, org_id, user_id)
+			SELECT id, org_id, user_id FROM deleted WHERE source <> 'health_connect'
+			ON CONFLICT (session_id) DO NOTHING
+		)
+		SELECT COUNT(*) FROM deleted
+	`, id, orgID).Scan(&n)
 	if err != nil {
 		return fmt.Errorf("delete workout session: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("rows affected: %w", err)
 	}
 	if n == 0 {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// ListDeletions returns the caller's session tombstones deleted at or after
+// since, newest first.
+func (s *WorkoutSessionStore) ListDeletions(ctx context.Context, q Querier, orgID domain.OrgID, userID domain.UserID, since time.Time) ([]domain.WorkoutSessionDeletion, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT session_id, deleted_at
+		FROM cove.workout_session_deletions
+		WHERE org_id = $1 AND user_id = $2 AND deleted_at >= $3
+		ORDER BY deleted_at DESC
+	`, orgID, userID, since)
+	if err != nil {
+		return nil, fmt.Errorf("list workout session deletions: %w", err)
+	}
+	defer rows.Close()
+
+	out := []domain.WorkoutSessionDeletion{}
+	for rows.Next() {
+		var d domain.WorkoutSessionDeletion
+		if err := rows.Scan(&d.SessionID, &d.DeletedAt); err != nil {
+			return nil, fmt.Errorf("scan workout session deletion: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }

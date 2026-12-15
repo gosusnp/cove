@@ -285,6 +285,23 @@ All keys in `snake_case`. Use the standard helpers — never ad-hoc `json.Marsha
 - **DO** use `jsonResponse(w, data, http.StatusCreated)` for 201 responses.
 - **DON'T** write ad-hoc response shapes — always use the helpers.
 
+### Delta Sync & Session Deletions
+
+`GET /api/sessions?updated_since=<RFC3339>` returns live sessions changed since a timestamp. Hard deletes leave no row to return, so Cove-authored session deletes are recorded as tombstones in `workout_session_deletions` (an opaque `session_id`, `org_id`, `user_id`, and timestamps, never session content).
+
+- **Opt-in:** add `include_deleted=true` to also receive stubs for sessions deleted at or after `updated_since`. Without the flag the response is unchanged, so the Sessions page and MCP `list_sessions` are unaffected.
+- **Requires `updated_since`:** `include_deleted=true` without it returns `400`.
+- **Shape:** live sessions first, then one stub per deletion:
+
+  ```json
+  { "id": 7, "deleted": true, "deleted_at": "2026-12-14T03:33:47Z" }
+  ```
+
+  Clients tell stubs apart by `deleted: true`.
+- **No tombstone for Health Connect imports:** sessions with `source = 'health_connect'` are hard deleted outright, by either `DELETE /sessions/health-connect/{hc_id}` or `DELETE /sessions/{id}`. Health Connect is their source of truth, and Cove never wrote a Health Connect record for them.
+- **Coverage:** `WorkoutSessionStore.Delete` is the only path that tombstones. No foreign key cascades into `workout_sessions`, and no code deletes orgs or users that own sessions, so no delete path bypasses it.
+- **Retention:** tombstones are never purged yet, so growth is unbounded for now. Once a retention window exists, a client whose last sync is older than the window can miss deletes and must fall back to a full reconcile.
+
 ---
 
 ## Credential & Sensitive Data Hygiene

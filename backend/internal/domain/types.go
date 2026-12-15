@@ -55,6 +55,13 @@ func (s SessionSensitiveData) IsEmpty() bool {
 		len(s.Labels) == 0
 }
 
+// WorkoutSessionDeletion is a tombstone for a deleted workout session. It
+// carries only an opaque id and a timestamp, never session content.
+type WorkoutSessionDeletion struct {
+	SessionID WorkoutSessionID
+	DeletedAt time.Time
+}
+
 // WorkoutSession represents a single training session.
 // Sensitive data is accessed exclusively via UseSensitiveData.
 type WorkoutSession struct {

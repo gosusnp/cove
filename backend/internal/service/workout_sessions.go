@@ -156,6 +156,37 @@ func (s *WorkoutSessionService) List(ctx context.Context, f SessionFilter) ([]*d
 	return list, nil
 }
 
+// ListWithDeletions returns the live sessions matching f plus tombstones of
+// sessions deleted since f.UpdatedSince. It requires UpdatedSince.
+func (s *WorkoutSessionService) ListWithDeletions(ctx context.Context, f SessionFilter) ([]*domain.WorkoutSession, []domain.WorkoutSessionDeletion, error) {
+	id, ok := domain.IdentityFromContext(ctx)
+	if !ok {
+		return nil, nil, ErrUnauthorized
+	}
+	if f.UpdatedSince == nil {
+		return nil, nil, &ValidationError{Msg: "include_deleted requires updated_since"}
+	}
+
+	var list []*domain.WorkoutSession
+	var deletions []domain.WorkoutSessionDeletion
+	err := withScopedTx(ctx, s.db, func(q store.Querier) error {
+		var err error
+		list, err = s.store.List(ctx, q, id.OrgID, id.UserID, f.From, f.To, f.UpdatedSince)
+		if err != nil {
+			return err
+		}
+		deletions, err = s.store.ListDeletions(ctx, q, id.OrgID, id.UserID, *f.UpdatedSince)
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, ws := range list {
+		s.attachEncryptor(ws)
+	}
+	return list, deletions, nil
+}
+
 func (s *WorkoutSessionService) Get(ctx context.Context, id domain.WorkoutSessionID) (*domain.WorkoutSession, error) {
 	identity, ok := domain.IdentityFromContext(ctx)
 	if !ok {

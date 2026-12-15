@@ -272,6 +272,30 @@ func TestWorkoutSessionStore_Delete(t *testing.T) {
 		}
 	})
 
+	t.Run("succeeds when a tombstone already exists for the id", func(t *testing.T) {
+		s, q, ctx := newTestWorkoutSessionStore(t)
+		id, _ := domain.IdentityFromContext(ctx)
+		p := WorkoutSessionParams{}
+		created, err := s.Create(ctx, q, p, secureBytes(t, ctx, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A stale tombstone, as after a restore or reseed.
+		if _, err := q.ExecContext(ctx, `
+			INSERT INTO cove.workout_session_deletions (session_id, org_id, user_id)
+			VALUES ($1, $2, $3)
+		`, created.ID, id.OrgID, id.UserID); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := s.Delete(ctx, q, id.OrgID, created.ID); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if _, err := s.Get(ctx, q, id.OrgID, created.ID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("expected ErrNotFound after delete, got %v", err)
+		}
+	})
+
 	t.Run("not found", func(t *testing.T) {
 		s, q, ctx := newTestWorkoutSessionStore(t)
 		id, _ := domain.IdentityFromContext(ctx)

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -1418,6 +1419,196 @@ func TestWorkoutSessionHandler_DeleteHealthConnect(t *testing.T) {
 	t.Run("unauthorized", func(t *testing.T) {
 		app := NewTestApp(t)
 		r := httptest.NewRequest(http.MethodDelete, "/api/sessions/health-connect/hc-x", nil)
+		if w := app.Do(r); w.Code != http.StatusUnauthorized {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusUnauthorized)
+		}
+	})
+}
+
+func TestWorkoutSessionHandler_List_IncludeDeleted(t *testing.T) {
+	type entry struct {
+		ID        int64   `json:"id"`
+		Deleted   bool    `json:"deleted"`
+		DeletedAt *string `json:"deleted_at"`
+	}
+	since := func(d time.Duration) string {
+		return url.QueryEscape(time.Now().Add(d).UTC().Format(time.RFC3339))
+	}
+	del := func(app *TestApp, u domain.UserID, id domain.WorkoutSessionID) {
+		t.Helper()
+		if w := app.Do(app.AuthRequest(http.MethodDelete, fmt.Sprintf("/api/sessions/%d", id), nil, u)); w.Code != http.StatusNoContent {
+			t.Fatalf("delete: got status %d, want %d", w.Code, http.StatusNoContent)
+		}
+	}
+
+	t.Run("returns a stub for a deleted session", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		ws := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		del(app, u1, ws.ID)
+
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil, u1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("got status %d, want %d", w.Code, http.StatusOK)
+		}
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 1 || got[0].ID != int64(ws.ID) || !got[0].Deleted || got[0].DeletedAt == nil {
+			t.Errorf("got %+v, want one deleted stub for session %d", got, ws.ID)
+		}
+	})
+
+	t.Run("returns live sessions alongside stubs", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		completed := time.Now()
+		gone := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{CompletedAt: &completed})
+		live := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		del(app, u1, gone.ID)
+
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil, u1))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 2 {
+			t.Fatalf("got %d entries, want 2: %+v", len(got), got)
+		}
+		stubs, lives := 0, 0
+		for _, e := range got {
+			switch {
+			case e.Deleted && e.ID == int64(gone.ID):
+				stubs++
+			case !e.Deleted && e.ID == int64(live.ID):
+				lives++
+			}
+		}
+		if stubs != 1 || lives != 1 {
+			t.Errorf("got %+v, want one stub for %d and one live %d", got, gone.ID, live.ID)
+		}
+	})
+
+	t.Run("omits tombstones older than updated_since", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		ws := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		del(app, u1, ws.ID)
+
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(time.Minute), nil, u1))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 0 {
+			t.Errorf("got %+v, want none", got)
+		}
+	})
+
+	t.Run("default response is unchanged without the flag", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		ws := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		del(app, u1, ws.ID)
+
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?updated_since="+since(-time.Minute), nil, u1))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 0 {
+			t.Errorf("got %+v, want none", got)
+		}
+	})
+
+	t.Run("deleting a missing session writes no tombstone", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		if w := app.Do(app.AuthRequest(http.MethodDelete, "/api/sessions/999999", nil, u1)); w.Code != http.StatusNotFound {
+			t.Fatalf("got status %d, want %d", w.Code, http.StatusNotFound)
+		}
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil, u1))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 0 {
+			t.Errorf("got %+v, want none", got)
+		}
+	})
+
+	t.Run("hard deletes a Health Connect import with no tombstone", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		hcPath := "/api/sessions/health-connect/hc-hard"
+		w := app.Do(app.AuthRequest(http.MethodPatch, hcPath, mustJSON(t, map[string]any{"hc_exercise_type": 56}), u1))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("import: got status %d, want %d", w.Code, http.StatusCreated)
+		}
+		var imported struct {
+			ID int64 `json:"id"`
+		}
+		DecodeJSON(t, w, &imported)
+
+		if w := app.Do(app.AuthRequest(http.MethodDelete, hcPath, nil, u1)); w.Code != http.StatusNoContent {
+			t.Fatalf("delete: got status %d, want %d", w.Code, http.StatusNoContent)
+		}
+
+		w = app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil, u1))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 0 {
+			t.Errorf("got %+v, want no live session and no tombstone", got)
+		}
+		w = app.Do(app.AuthRequest(http.MethodGet, fmt.Sprintf("/api/sessions/%d", imported.ID), nil, u1))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("got status %d after delete, want %d", w.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("deleting a Health Connect import by id writes no tombstone", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		w := app.Do(app.AuthRequest(http.MethodPatch, "/api/sessions/health-connect/hc-by-id", mustJSON(t, map[string]any{"hc_exercise_type": 56}), u1))
+		if w.Code != http.StatusCreated {
+			t.Fatalf("import: got status %d, want %d", w.Code, http.StatusCreated)
+		}
+		var imported struct {
+			ID int64 `json:"id"`
+		}
+		DecodeJSON(t, w, &imported)
+
+		w = app.Do(app.AuthRequest(http.MethodDelete, fmt.Sprintf("/api/sessions/%d", imported.ID), nil, u1))
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("delete: got status %d, want %d", w.Code, http.StatusNoContent)
+		}
+
+		w = app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil, u1))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 0 {
+			t.Errorf("got %+v, want no live session and no tombstone", got)
+		}
+	})
+
+	t.Run("another user in the same or another org sees no tombstones", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, o1 := app.SeedUserWithOrg("u1@test.com", "sub1")
+		u2, _ := app.SeedUserWithOrg("u2@test.com", "sub2")
+		ws := app.SeedWorkoutSession(context.Background(), u1, o1, store.WorkoutSessionParams{})
+		del(app, u1, ws.ID)
+
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil, u2))
+		var got []entry
+		DecodeJSON(t, w, &got)
+		if len(got) != 0 {
+			t.Errorf("u2 got %+v, want none", got)
+		}
+	})
+
+	t.Run("include_deleted without updated_since returns 400", func(t *testing.T) {
+		app := NewTestApp(t)
+		u1, _ := app.SeedUserWithOrg("u1@test.com", "sub1")
+		w := app.Do(app.AuthRequest(http.MethodGet, "/api/sessions?include_deleted=true", nil, u1))
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("got status %d, want %d", w.Code, http.StatusBadRequest)
+		}
+	})
+
+	t.Run("unauthorized", func(t *testing.T) {
+		app := NewTestApp(t)
+		r := httptest.NewRequest(http.MethodGet, "/api/sessions?include_deleted=true&updated_since="+since(-time.Minute), nil)
 		if w := app.Do(r); w.Code != http.StatusUnauthorized {
 			t.Errorf("got status %d, want %d", w.Code, http.StatusUnauthorized)
 		}

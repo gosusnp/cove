@@ -401,6 +401,10 @@ func (h *WorkoutSessionHandler) list(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if r.URL.Query().Get("include_deleted") == "true" {
+		h.listWithDeletions(w, r, f)
+		return
+	}
 	sessions, err := h.svc.List(r.Context(), f)
 	if errors.Is(err, service.ErrUnauthorized) {
 		jsonError(w, "unauthorized", http.StatusUnauthorized)
@@ -418,6 +422,45 @@ func (h *WorkoutSessionHandler) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resps = append(resps, resp)
+	}
+	jsonOK(w, resps)
+}
+
+// sessionDeletionStub is the list entry for a deleted session.
+type sessionDeletionStub struct {
+	ID        domain.WorkoutSessionID `json:"id"`
+	Deleted   bool                    `json:"deleted"`
+	DeletedAt time.Time               `json:"deleted_at"`
+}
+
+// listWithDeletions serves the opt-in include_deleted variant of list: live
+// sessions followed by stubs for sessions deleted since updated_since.
+func (h *WorkoutSessionHandler) listWithDeletions(w http.ResponseWriter, r *http.Request, f service.SessionFilter) {
+	sessions, deletions, err := h.svc.ListWithDeletions(r.Context(), f)
+	var ve *service.ValidationError
+	if errors.Is(err, service.ErrUnauthorized) {
+		jsonError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if errors.As(err, &ve) {
+		jsonError(w, ve.Error(), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	resps := make([]any, 0, len(sessions)+len(deletions))
+	for _, ws := range sessions {
+		resp, err := toResponse(r, ws)
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		resps = append(resps, resp)
+	}
+	for _, d := range deletions {
+		resps = append(resps, sessionDeletionStub{ID: d.SessionID, Deleted: true, DeletedAt: d.DeletedAt})
 	}
 	jsonOK(w, resps)
 }
