@@ -688,6 +688,60 @@ describe("SessionTracker", () => {
 			);
 		}
 
+		describe("auto-scroll", () => {
+			const PROGRAM = {
+				name: "P",
+				sets: [
+					{
+						name: "S",
+						rounds: 1,
+						exercises: [{ name: "a" }, { name: "b" }, { name: "c" }],
+					},
+				],
+			};
+			let scrollTo;
+
+			beforeEach(() => {
+				scrollTo = vi.fn();
+				Element.prototype.scrollTo = scrollTo;
+			});
+
+			it("jumps to the first incomplete item after restore", async () => {
+				mockFetch();
+				seedStorage({
+					sessionPrograms: [PROGRAM],
+					checkedItems: { "0-0-0": true },
+				});
+				renderTracker();
+
+				await waitFor(() =>
+					expect(scrollTo).toHaveBeenCalledWith(
+						expect.objectContaining({ behavior: "auto" }),
+					),
+				);
+			});
+
+			it("scrolls smoothly after completing an item", async () => {
+				mockFetch();
+				seedStorage({ sessionPrograms: [PROGRAM], checkedItems: {} });
+				renderTracker();
+				await waitFor(() =>
+					expect(scrollTo).toHaveBeenCalledWith(
+						expect.objectContaining({ behavior: "auto" }),
+					),
+				);
+				scrollTo.mockClear();
+
+				fireEvent.click(screen.getByRole("button", { name: /^a/ }));
+
+				await waitFor(() =>
+					expect(scrollTo).toHaveBeenCalledWith(
+						expect.objectContaining({ behavior: "smooth" }),
+					),
+				);
+			});
+		});
+
 		it("skips Start screen when an active session is in localStorage", async () => {
 			mockFetch();
 			seedStorage();

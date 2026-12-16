@@ -27,6 +27,11 @@ import {
 	serializeBoulderingEntries,
 } from "./BoulderingTracker.jsx";
 import { apiFetch } from "../lib/api.js";
+import {
+	firstUncheckedKey,
+	nextScrollTarget,
+	scrollToItem,
+} from "../lib/autoScroll.js";
 import { syncHealthConnectQuietly } from "../lib/healthConnectSync.js";
 import { ActivityPicker } from "../components/shared/ActivityPicker.jsx";
 import {
@@ -60,6 +65,18 @@ function flattenProgram(program) {
 		}
 	}
 	return sections;
+}
+
+// Checklist item keys in visual order, matching the "pi-i-j" keys used for
+// checkedItems and CheckListItem's itemKey.
+function orderedItemKeys(programs) {
+	const keys = [];
+	programs.forEach((prog, pi) => {
+		flattenProgram(prog).forEach(({ exercises }, i) => {
+			for (let j = 0; j < exercises.length; j++) keys.push(`${pi}-${i}-${j}`);
+		});
+	});
+	return keys;
 }
 
 // Format the primary label for a program exercise.
@@ -158,6 +175,15 @@ export function SessionTracker() {
 	// Checked state for all CheckListItems, keyed by "${programIndex}-${sectionIndex}-${exerciseIndex}".
 	const checkedItems = useSignal({});
 
+	// Scroll container for the checklist, and the checked state seen by the
+	// last auto-scroll pass (to detect which item was just completed).
+	const scrollRef = useRef(null);
+	const prevCheckedRef = useRef({});
+	// Set when a saved session is restored; the next scroll pass resumes at the
+	// first incomplete item instead of diffing against the previous state.
+	const resumeScrollRef = useRef(false);
+	const scrollFrameRef = useRef(0);
+
 	// ISO timestamp captured when the session was started (for localStorage).
 	const startedAtRef = useRef(null);
 
@@ -181,6 +207,7 @@ export function SessionTracker() {
 			activity.value = data.activity ?? "";
 			sessionPrograms.value = data.sessionPrograms ?? [];
 			checkedItems.value = data.checkedItems ?? {};
+			resumeScrollRef.current = true;
 			bouldEntries.value = data.bouldEntries ?? [];
 			notes.value = data.notes ?? "";
 			accumulatedRef.current = data.accumulatedS ?? 0;
@@ -197,6 +224,35 @@ export function SessionTracker() {
 			localStorage.removeItem("cove_active_workout_session");
 		}
 	}, []);
+
+	// Auto-scroll after a completion (to the next unchecked item below it), and
+	// once after restoring a saved session (to the first incomplete item).
+	// Runs after render so layout (strikethrough, swipe reset) has settled
+	// before measuring.
+	useEffect(() => {
+		const prev = prevCheckedRef.current;
+		const next = checkedItems.value;
+		prevCheckedRef.current = next;
+		const keys = orderedItemKeys(sessionPrograms.value);
+
+		let target;
+		let behavior = "smooth";
+		if (resumeScrollRef.current && keys.length > 0) {
+			resumeScrollRef.current = false;
+			target = firstUncheckedKey(keys, next);
+			behavior = "auto"; // Fresh mount: jump, don't animate.
+		} else {
+			target = nextScrollTarget(keys, prev, next);
+		}
+		if (!target) return;
+		// Deliberately not cancelled on re-run: a follow-up pass with no target
+		// (e.g. the restore render settling) must not drop a pending scroll.
+		cancelAnimationFrame(scrollFrameRef.current);
+		scrollFrameRef.current = requestAnimationFrame(() =>
+			scrollToItem(scrollRef.current, target, behavior),
+		);
+	}, [checkedItems.value, sessionPrograms.value]);
+	useEffect(() => () => cancelAnimationFrame(scrollFrameRef.current), []);
 
 	// Persist active session to localStorage whenever tracked state changes.
 	useEffect(() => {
@@ -575,6 +631,7 @@ export function SessionTracker() {
 				 * sticks them to the top of this div (visually just below the timer).
 				 */}
 				<div
+					ref={scrollRef}
 					class="flex-1 min-h-0 overflow-y-auto"
 					style={{ touchAction: "pan-y" }}
 				>
@@ -627,6 +684,7 @@ export function SessionTracker() {
 													{exercises.map((ex, j) => (
 														<CheckListItem
 															key={j}
+															itemKey={`${pi}-${i}-${j}`}
 															defaultChecked={
 																!!checkedItems.value[`${pi}-${i}-${j}`]
 															}

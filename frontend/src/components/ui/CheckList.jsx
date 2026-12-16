@@ -175,6 +175,7 @@ export function CheckListSection({ label, children }) {
 			<div>
 				<button
 					type="button"
+					data-checklist-header
 					class="sticky top-0 z-10 relative overflow-hidden w-full flex items-center gap-2 px-4 py-1.5 border-b border-(--color-border) bg-transparent border-x-0 border-t-0 text-xs font-semibold uppercase tracking-widest select-none cursor-default text-left"
 					style={{
 						background: "var(--color-bg)",
@@ -234,6 +235,7 @@ export function CheckListSection({ label, children }) {
 // Swipe right to check, swipe right again or swipe left to uncheck.
 // Click/tap also toggles.
 // defaultChecked sets the initial state for demos and testing.
+// itemKey is exposed as data-item-key so callers can locate the row (auto-scroll).
 // subtitle renders a second line below the label — always occupies space when
 // provided (even as an empty string) to keep item height consistent.
 export function CheckListItem({
@@ -241,6 +243,7 @@ export function CheckListItem({
 	subtitle,
 	defaultChecked = false,
 	onCheckedChange,
+	itemKey,
 	class: className,
 }) {
 	const ctx = useContext(SectionCtx);
@@ -356,7 +359,10 @@ export function CheckListItem({
 			: 0;
 
 	return (
-		<div class="border-b border-(--color-border) last:border-b-0">
+		<div
+			data-item-key={itemKey}
+			class="border-b border-(--color-border) last:border-b-0"
+		>
 			{/*
 			 * overflow-hidden and transform must be on the SAME element to avoid
 			 * a WebKit compositing bug where a transformed child inside an
