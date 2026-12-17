@@ -132,9 +132,7 @@ function mockFetchWithProgram(exercises) {
 async function startSession() {
 	fireEvent.click(screen.getByRole("button", { name: "Start" }));
 	await waitFor(() =>
-		expect(
-			screen.getByRole("button", { name: "End Session" }),
-		).toBeInTheDocument(),
+		expect(screen.getByRole("button", { name: "End Session" })).toBeEnabled(),
 	);
 }
 
@@ -142,9 +140,7 @@ async function selectProgramAndStart() {
 	fireEvent.click(screen.getByRole("button", { name: "Program (optional)" }));
 	fireEvent.click(screen.getByRole("button", { name: "Start" }));
 	await waitFor(() =>
-		expect(
-			screen.getByRole("button", { name: "End Session" }),
-		).toBeInTheDocument(),
+		expect(screen.getByRole("button", { name: "End Session" })).toBeEnabled(),
 	);
 }
 
@@ -152,9 +148,7 @@ async function selectActivityAndStart() {
 	fireEvent.click(screen.getByRole("button", { name: "Activity: none" }));
 	fireEvent.click(screen.getByRole("button", { name: "Start" }));
 	await waitFor(() =>
-		expect(
-			screen.getByRole("button", { name: "End Session" }),
-		).toBeInTheDocument(),
+		expect(screen.getByRole("button", { name: "End Session" })).toBeEnabled(),
 	);
 }
 
@@ -172,9 +166,7 @@ describe("SessionTracker", () => {
 		mockFetch();
 		renderTracker();
 		await startSession();
-		expect(
-			screen.getByRole("button", { name: "End Session" }),
-		).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "End Session" })).toBeEnabled();
 	});
 
 	it("opens summary dialog when End Session is clicked", async () => {
@@ -586,7 +578,7 @@ describe("SessionTracker", () => {
 			await waitFor(() =>
 				expect(
 					screen.getByRole("button", { name: "End Session" }),
-				).toBeInTheDocument(),
+				).toBeEnabled(),
 			);
 		}
 
@@ -725,12 +717,10 @@ describe("SessionTracker", () => {
 				return utils;
 			}
 
-			it("has no Guide toggle before the session starts", () => {
+			it("has the Guide toggle disabled before the session starts", () => {
 				mockFetch();
 				renderTracker();
-				expect(
-					screen.queryByRole("button", { name: "Guide" }),
-				).not.toBeInTheDocument();
+				expect(screen.getByRole("button", { name: "Guide" })).toBeDisabled();
 			});
 
 			it("is off by default and shows no countdown", async () => {
@@ -899,7 +889,7 @@ describe("SessionTracker", () => {
 			await waitFor(() =>
 				expect(
 					screen.getByRole("button", { name: "End Session" }),
-				).toBeInTheDocument(),
+				).toBeEnabled(),
 			);
 			expect(
 				screen.queryByRole("button", { name: "Start" }),
@@ -997,7 +987,7 @@ describe("SessionTracker", () => {
 			await waitFor(() =>
 				expect(
 					screen.getByRole("button", { name: "End Session" }),
-				).toBeInTheDocument(),
+				).toBeEnabled(),
 			);
 			fireEvent.click(screen.getByRole("button", { name: "End Session" }));
 			await waitFor(() =>

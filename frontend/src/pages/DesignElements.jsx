@@ -20,7 +20,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import { Timer } from "lucide-preact";
+import { Pause, Play, Square, Timer } from "lucide-preact";
 import { useLocation } from "preact-iso";
 import {
 	Accordion,
@@ -211,29 +211,35 @@ function GuidedSessionDemo() {
 				}}
 			>
 				{/* Controls */}
-				<div class="flex gap-3 justify-center">
+				<div class="flex w-full max-w-xs mx-auto justify-evenly">
 					<Button
 						variant="outline"
-						size="md"
+						size="icon-lg"
+						aria-label={running.value ? "Pause" : "Resume"}
 						onClick={() => {
 							running.value = !running.value;
 						}}
 					>
-						{running.value ? "Pause" : "Resume"}
+						{running.value ? (
+							<Pause size={20} aria-hidden="true" />
+						) : (
+							<Play size={20} aria-hidden="true" />
+						)}
 					</Button>
-					<Button variant="destructive" size="md">
-						End Session
+					<Button variant="destructive" size="icon-lg" aria-label="End Session">
+						<Square size={18} aria-hidden="true" />
 					</Button>
 					<Button
 						variant={guide.value ? "primary" : "outline"}
-						size="md"
+						size="icon-lg"
+						aria-label="Guide"
+						title="Guide: countdown follows the checklist"
 						aria-pressed={guide.value}
 						onClick={() => {
 							guide.value = !guide.value;
 						}}
 					>
-						<Timer size={16} aria-hidden="true" />
-						Guide
+						<Timer size={20} aria-hidden="true" />
 					</Button>
 				</div>
 
@@ -566,6 +572,9 @@ export function DesignElements() {
 					<Button size="sm">Small</Button>
 					<Button size="md">Medium</Button>
 					<Button size="lg">Large</Button>
+					<Button size="icon-lg" aria-label="Play">
+						<Play size={20} aria-hidden="true" />
+					</Button>
 				</PreviewRow>
 				<PreviewRow label="variant=outline">
 					<Button variant="outline" size="sm">

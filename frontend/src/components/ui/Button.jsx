@@ -20,6 +20,8 @@ const button = cva(
 				md: "h-10 px-4 text-sm",
 				lg: "h-12 px-6 text-base",
 				icon: "h-7 w-7 p-0 text-sm",
+				// Square touch-sized icon button (e.g. session controls).
+				"icon-lg": "h-12 w-12 p-0",
 			},
 			variant: {
 				primary: ["bg-(--color-accent) text-white", "hover:opacity-90"],

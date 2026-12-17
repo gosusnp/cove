@@ -42,7 +42,7 @@ describe("Button", () => {
 	});
 
 	it("renders all sizes without error", () => {
-		for (const size of ["sm", "md", "lg"]) {
+		for (const size of ["sm", "md", "lg", "icon", "icon-lg"]) {
 			render(<Button size={size}>{size}</Button>);
 			expect(screen.getByRole("button", { name: size })).toBeInTheDocument();
 		}

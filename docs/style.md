@@ -170,7 +170,7 @@ All interactive and reusable UI elements **must** come from `src/components/ui/`
 
 | Component | File | Description |
 |---|---|---|
-| `Button` | `components/ui/Button.jsx` | 4 variants (`primary`, `outline`, `ghost`, `destructive`), 4 sizes (`sm`, `md`, `lg`, `icon`) |
+| `Button` | `components/ui/Button.jsx` | 4 variants (`primary`, `outline`, `ghost`, `destructive`), 5 sizes (`sm`, `md`, `lg`, `icon`, `icon-lg`) |
 | `Dialog` + sub-components | `components/ui/Dialog.jsx` | Modal dialog; open state managed via signal |
 | `Switch` | `components/ui/Switch.jsx` | Toggle; accepts optional `checkedSignal` |
 | `NavigationMenu`, `NavigationMenuItem`, `NavigationMenuLink`, `NavigationMenuBrand` | `components/ui/NavigationMenu.jsx` | Accessible nav links via Radix |

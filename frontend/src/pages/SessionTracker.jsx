@@ -5,7 +5,7 @@ import { effect, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { useLocation } from "preact-iso";
 import { KeepAwake } from "@capacitor-community/keep-awake";
-import { Timer } from "lucide-preact";
+import { Pause, Play, Square, Timer } from "lucide-preact";
 import { useAuth } from "../Auth.jsx";
 import { Button } from "../components/ui/Button.jsx";
 import {
@@ -598,50 +598,52 @@ export function SessionTracker() {
 					}}
 				>
 					{/* Controls */}
-					<div class="flex gap-3 justify-center">
-						{notStarted && (
-							<Button
-								variant="primary"
-								size="lg"
-								onClick={handleStart}
-								disabled={saving.value}
-							>
-								Start
-							</Button>
-						)}
-						{started && running.value && (
-							<Button variant="outline" size="md" onClick={handlePause}>
-								Pause
-							</Button>
-						)}
-						{started && !running.value && (
-							<Button variant="outline" size="md" onClick={handleResume}>
-								Resume
-							</Button>
-						)}
-						{started && (
-							<Button
-								variant="destructive"
-								size="md"
-								onClick={handleStopClick}
-								disabled={saving.value}
-							>
-								End Session
-							</Button>
-						)}
-						{started && (
-							<Button
-								variant={guide.value ? "primary" : "outline"}
-								size="md"
-								aria-pressed={guide.value}
-								onClick={() => {
-									guide.value = !guide.value;
-								}}
-							>
-								<Timer size={16} aria-hidden="true" />
-								Guide
-							</Button>
-						)}
+					<div class="flex w-full max-w-xs mx-auto justify-evenly">
+						{/* Three fixed icon slots so nothing shifts on start/pause/resume. */}
+						<Button
+							variant={notStarted ? "primary" : "outline"}
+							size="icon-lg"
+							aria-label={
+								notStarted ? "Start" : running.value ? "Pause" : "Resume"
+							}
+							onClick={
+								notStarted
+									? handleStart
+									: running.value
+										? handlePause
+										: handleResume
+							}
+							disabled={notStarted && saving.value}
+						>
+							{notStarted || !running.value ? (
+								<Play size={20} aria-hidden="true" />
+							) : (
+								<Pause size={20} aria-hidden="true" />
+							)}
+						</Button>
+						<Button
+							variant="destructive"
+							size="icon-lg"
+							aria-label="End Session"
+							title="End session"
+							onClick={handleStopClick}
+							disabled={notStarted || saving.value}
+						>
+							<Square size={18} aria-hidden="true" />
+						</Button>
+						<Button
+							variant={guide.value ? "primary" : "outline"}
+							size="icon-lg"
+							aria-label="Guide"
+							title="Guide: countdown follows the checklist"
+							aria-pressed={guide.value}
+							disabled={notStarted}
+							onClick={() => {
+								guide.value = !guide.value;
+							}}
+						>
+							<Timer size={20} aria-hidden="true" />
+						</Button>
 					</div>
 					{notStarted && saveError.value && (
 						<p
