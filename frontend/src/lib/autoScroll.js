@@ -40,6 +40,21 @@ export function firstUncheckedKey(orderedKeys, checked) {
 	return null;
 }
 
+// Returns the key of the current item: the first unchecked item after the
+// highest checked one (or the first item when nothing is checked). Null when
+// nothing is left. Matches the auto-scroll rule, so a skipped item above the
+// current position is not revisited.
+export function cursorKey(orderedKeys, checked) {
+	let hi = -1;
+	for (let i = 0; i < orderedKeys.length; i++) {
+		if (checked[orderedKeys[i]]) hi = i;
+	}
+	for (let i = hi + 1; i < orderedKeys.length; i++) {
+		if (!checked[orderedKeys[i]]) return orderedKeys[i];
+	}
+	return null;
+}
+
 // Returns the container scrollTop that places the item directly below the
 // sticky section header.
 //
@@ -59,7 +74,7 @@ export function computeScrollTop({
 // Scrolls `container` so the item with data-item-key=`key` sits just below the
 // pinned section header. No-op when the item or container is missing.
 export function scrollToItem(container, key, behavior = "smooth") {
-	if (!container) return;
+	if (!container || typeof container.scrollTo !== "function") return;
 	const item = container.querySelector(`[data-item-key="${CSS.escape(key)}"]`);
 	if (!item) return;
 	const header = container.querySelector("[data-checklist-header]");

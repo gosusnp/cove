@@ -235,6 +235,9 @@ export function CheckListSection({ label, children }) {
 // Swipe right to check, swipe right again or swipe left to uncheck.
 // Click/tap also toggles.
 // defaultChecked sets the initial state for demos and testing.
+// checked, when provided, controls the state (synced into the internal signal);
+// swipes and taps still call onCheckedChange. active highlights the row as the
+// current exercise (light-blue wash and left bar); it is hidden once checked.
 // itemKey is exposed as data-item-key so callers can locate the row (auto-scroll).
 // subtitle renders a second line below the label — always occupies space when
 // provided (even as an empty string) to keep item height consistent.
@@ -242,14 +245,21 @@ export function CheckListItem({
 	children,
 	subtitle,
 	defaultChecked = false,
+	checked: checkedProp,
+	active = false,
 	onCheckedChange,
 	itemKey,
 	class: className,
 }) {
 	const ctx = useContext(SectionCtx);
-	const checked = useSignal(defaultChecked);
+	const checked = useSignal(checkedProp ?? defaultChecked);
 	const translateX = useSignal(0);
 	const swiping = useSignal(false);
+
+	// Follow the controlled value when the parent supplies one.
+	useEffect(() => {
+		if (checkedProp !== undefined) checked.value = checkedProp;
+	}, [checkedProp]);
 
 	// Keep a ref to the latest onCheckedChange so the registration callback
 	// (captured once at mount) always calls the current prop, not a stale closure.
@@ -352,15 +362,16 @@ export function CheckListItem({
 	}
 
 	// Accent fill intensity: grows as the user drags, stays dim when checked.
-	const fillOpacity = checked.value
-		? 0.07
-		: translateX.value > 0
+	const dragFill =
+		translateX.value > 0
 			? Math.min(0.1, (translateX.value / SWIPE_THRESHOLD) * 0.1)
 			: 0;
+	const fillOpacity = checked.value ? 0.07 : dragFill;
 
 	return (
 		<div
 			data-item-key={itemKey}
+			data-active={active ? "true" : undefined}
 			class="border-b border-(--color-border) last:border-b-0"
 		>
 			{/*
@@ -393,6 +404,22 @@ export function CheckListItem({
 				onTouchCancel={onTouchCancel}
 				onClick={onClick}
 			>
+				{/* Current-exercise highlight: light-blue wash and a left bar */}
+				{active && !checked.value && (
+					<>
+						<span
+							class="absolute inset-0 pointer-events-none"
+							style={{ background: "var(--color-highlight-bg)" }}
+							aria-hidden="true"
+						/>
+						<span
+							class="absolute inset-y-0 left-0 w-1"
+							style={{ background: "var(--color-highlight)" }}
+							aria-hidden="true"
+						/>
+					</>
+				)}
+
 				{/* Accent fill — clipped by the button's own overflow:hidden */}
 				<span
 					class="absolute inset-0 pointer-events-none"

@@ -336,3 +336,65 @@ describe("CheckListItem gesture claim", () => {
 		expect(btn.getAttribute("aria-pressed")).toBe("true");
 	});
 });
+
+describe("CheckListItem controlled and active", () => {
+	it("follows the controlled checked prop", () => {
+		const { rerender } = render(
+			<CheckList>
+				<CheckListSection label="S">
+					<CheckListItem checked={false}>Item</CheckListItem>
+				</CheckListSection>
+			</CheckList>,
+		);
+		expect(screen.getByRole("button", { name: /Item/ })).toHaveAttribute(
+			"aria-pressed",
+			"false",
+		);
+		rerender(
+			<CheckList>
+				<CheckListSection label="S">
+					<CheckListItem checked>Item</CheckListItem>
+				</CheckListSection>
+			</CheckList>,
+		);
+		expect(screen.getByRole("button", { name: /Item/ })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+	});
+
+	it("still reports taps when controlled", () => {
+		const onCheckedChange = vi.fn();
+		render(
+			<CheckList>
+				<CheckListSection label="S">
+					<CheckListItem checked={false} onCheckedChange={onCheckedChange}>
+						Item
+					</CheckListItem>
+				</CheckListSection>
+			</CheckList>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: /Item/ }));
+		expect(onCheckedChange).toHaveBeenCalledWith(true);
+	});
+
+	it("marks the active row", () => {
+		const { container } = render(
+			<CheckList>
+				<CheckListSection label="S">
+					<CheckListItem active itemKey="a">
+						A
+					</CheckListItem>
+					<CheckListItem itemKey="b">B</CheckListItem>
+				</CheckListSection>
+			</CheckList>,
+		);
+		expect(container.querySelector('[data-item-key="a"]')).toHaveAttribute(
+			"data-active",
+			"true",
+		);
+		expect(container.querySelector('[data-item-key="b"]')).not.toHaveAttribute(
+			"data-active",
+		);
+	});
+});

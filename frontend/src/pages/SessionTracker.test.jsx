@@ -697,6 +697,123 @@ describe("SessionTracker", () => {
 			);
 		}
 
+		describe("guide mode", () => {
+			const GUIDE_PROGRAM = {
+				name: "G",
+				sets: [
+					{
+						name: "Circuit",
+						rounds: 1,
+						exercises: [
+							{ name: "Plank", duration_s: 20 },
+							{ name: "Quick", duration_s: 1 },
+							{ name: "Pushups", reps: 15 },
+						],
+					},
+				],
+			};
+
+			async function startGuided(checkedItems = {}) {
+				mockFetch();
+				seedStorage({ sessionPrograms: [GUIDE_PROGRAM], checkedItems });
+				const utils = renderTracker();
+				await waitFor(() =>
+					expect(
+						screen.getByRole("button", { name: "Guide" }),
+					).toBeInTheDocument(),
+				);
+				return utils;
+			}
+
+			it("has no Guide toggle before the session starts", () => {
+				mockFetch();
+				renderTracker();
+				expect(
+					screen.queryByRole("button", { name: "Guide" }),
+				).not.toBeInTheDocument();
+			});
+
+			it("is off by default and shows no countdown", async () => {
+				await startGuided();
+				expect(screen.getByRole("button", { name: "Guide" })).toHaveAttribute(
+					"aria-pressed",
+					"false",
+				);
+				expect(screen.queryByText("-:--")).not.toBeInTheDocument();
+				expect(screen.queryByText("0:20")).not.toBeInTheDocument();
+			});
+
+			it("shows the current item's countdown when turned on", async () => {
+				await startGuided();
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				await waitFor(() =>
+					expect(screen.getByText("0:20")).toBeInTheDocument(),
+				);
+				expect(screen.getByRole("button", { name: "Guide" })).toHaveAttribute(
+					"aria-pressed",
+					"true",
+				);
+			});
+
+			it("shows a placeholder when the current item is a rep item", async () => {
+				await startGuided({ "0-0-0": true, "0-0-1": true });
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				await waitFor(() =>
+					expect(screen.getByText("-:--")).toBeInTheDocument(),
+				);
+			});
+
+			it("follows the cursor when a row is tapped", async () => {
+				await startGuided();
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				await waitFor(() =>
+					expect(screen.getByText("0:20")).toBeInTheDocument(),
+				);
+				fireEvent.click(screen.getByRole("button", { name: /Plank/ }));
+				await waitFor(() =>
+					expect(screen.getByText("0:01")).toBeInTheDocument(),
+				);
+			});
+
+			it("checks the item off when its countdown finishes", async () => {
+				const { container } = await startGuided({ "0-0-0": true });
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				await waitFor(() =>
+					expect(screen.getByText("0:01")).toBeInTheDocument(),
+				);
+
+				await waitFor(
+					() =>
+						expect(
+							screen.getByRole("button", { name: /Quick/ }),
+						).toHaveAttribute("aria-pressed", "true"),
+					{ timeout: 3000 },
+				);
+				// The cursor moves on to the rep item, which has no countdown.
+				await waitFor(() =>
+					expect(
+						container.querySelector('[data-active="true"]'),
+					).toHaveAttribute("data-item-key", "0-0-2"),
+				);
+				expect(screen.getByText("-:--")).toBeInTheDocument();
+			});
+
+			it("holds the countdown while the session is paused", async () => {
+				await startGuided({ "0-0-0": true });
+				fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				await waitFor(() =>
+					expect(screen.getByText("0:01")).toBeInTheDocument(),
+				);
+				await new Promise((r) => setTimeout(r, 1600));
+				expect(screen.getByRole("button", { name: /Quick/ })).toHaveAttribute(
+					"aria-pressed",
+					"false",
+				);
+				expect(screen.getByText("0:01")).toBeInTheDocument();
+			});
+		});
+
 		describe("auto-scroll", () => {
 			const PROGRAM = {
 				name: "P",
@@ -713,6 +830,29 @@ describe("SessionTracker", () => {
 			beforeEach(() => {
 				scrollTo = vi.fn();
 				Element.prototype.scrollTo = scrollTo;
+			});
+
+			it("highlights the current item without any guide mode", async () => {
+				mockFetch();
+				seedStorage({
+					sessionPrograms: [PROGRAM],
+					checkedItems: { "0-0-0": true },
+				});
+				const { container } = renderTracker();
+
+				await waitFor(() =>
+					expect(
+						container.querySelector('[data-active="true"]'),
+					).toHaveAttribute("data-item-key", "0-0-1"),
+				);
+
+				fireEvent.click(screen.getByRole("button", { name: /^b/ }));
+
+				await waitFor(() =>
+					expect(
+						container.querySelector('[data-active="true"]'),
+					).toHaveAttribute("data-item-key", "0-0-2"),
+				);
 			});
 
 			it("jumps to the first incomplete item after restore", async () => {

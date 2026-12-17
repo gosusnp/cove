@@ -20,6 +20,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
+import { Timer } from "lucide-preact";
 import { useLocation } from "preact-iso";
 import {
 	Accordion,
@@ -72,8 +73,11 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "../components/ui/Tooltip.jsx";
+import { GuideCountdown } from "../components/shared/GuideCountdown.jsx";
 import { useDialog } from "../hooks/useDialog.js";
+import { useGuideTimer } from "../hooks/useGuideTimer.js";
 import { useSortableGroups } from "../hooks/useSortableGroups.js";
+import { cursorKey } from "../lib/autoScroll.js";
 import { cn } from "../lib/utils.js";
 
 const PREVIEW_NAV_ITEMS = [
@@ -144,6 +148,145 @@ function PreviewRow({ label, children }) {
 				{label}
 			</span>
 			<div class="flex flex-wrap items-center gap-3">{children}</div>
+		</div>
+	);
+}
+
+// ── Guided session demo ───────────────────────────────────────────────────────
+
+const GUIDE_ITEMS = [
+	{ key: "g0", name: "Mountain climbers", durationS: 20 },
+	{ key: "g1", name: "Rest", durationS: 8 },
+	{ key: "g2", name: "Plank", durationS: 15 },
+	{ key: "g3", name: "Rest", durationS: 8 },
+	{ key: "g4", name: "Pushups", reps: 15 },
+];
+const GUIDE_KEYS = GUIDE_ITEMS.map((it) => it.key);
+
+function guideLabel(it) {
+	if (it.reps) return `${it.reps}x ${it.name}`;
+	return `${it.durationS}s ${it.name}`;
+}
+
+function fmtElapsed(t) {
+	const p = (n) => String(n).padStart(2, "0");
+	return `${p(Math.floor(t / 3600))}:${p(Math.floor((t % 3600) / 60))}:${p(t % 60)}`;
+}
+
+// Session top zone with the Guide toggle, above a live checklist. Built from the
+// same pieces as the real screen (cursorKey, useGuideTimer, GuideCountdown), so
+// the showcase cannot drift from it.
+function GuidedSessionDemo() {
+	const running = useSignal(true);
+	const guide = useSignal(true);
+	const elapsed = useSignal(754);
+	const checked = useSignal({});
+
+	const current = cursorKey(GUIDE_KEYS, checked.value);
+	const item = GUIDE_ITEMS.find((it) => it.key === current) ?? null;
+	const timer = useGuideTimer({
+		enabled: guide.value,
+		running: running.value,
+		cursorKey: current,
+		durationS: item?.durationS ?? null,
+		onComplete: (key) => {
+			checked.value = { ...checked.value, [key]: true };
+		},
+	});
+
+	useEffect(() => {
+		const id = setInterval(() => {
+			if (running.value) elapsed.value += 1;
+		}, 1000);
+		return () => clearInterval(id);
+	}, []);
+
+	return (
+		<div class="flex flex-col gap-3 w-full max-w-sm">
+			<div
+				class="relative overflow-hidden rounded-xl flex flex-col gap-4 px-4 py-5"
+				style={{
+					background: "var(--color-surface)",
+					border: "1px solid var(--color-border)",
+				}}
+			>
+				{/* Controls */}
+				<div class="flex gap-3 justify-center">
+					<Button
+						variant="outline"
+						size="md"
+						onClick={() => {
+							running.value = !running.value;
+						}}
+					>
+						{running.value ? "Pause" : "Resume"}
+					</Button>
+					<Button variant="destructive" size="md">
+						End Session
+					</Button>
+					<Button
+						variant={guide.value ? "primary" : "outline"}
+						size="md"
+						aria-pressed={guide.value}
+						onClick={() => {
+							guide.value = !guide.value;
+						}}
+					>
+						<Timer size={16} aria-hidden="true" />
+						Guide
+					</Button>
+				</div>
+
+				{/* Elapsed time — unchanged from the real screen */}
+				<div class="flex flex-col items-center">
+					<output
+						class="font-mono text-5xl font-semibold tabular-nums tracking-tight"
+						style={{ color: "var(--color-text)", display: "block" }}
+					>
+						{fmtElapsed(elapsed.value)}
+					</output>
+				</div>
+
+				{guide.value && (
+					<GuideCountdown
+						remaining={timer.remaining}
+						durationS={timer.durationS}
+						caption={item ? guideLabel(item) : "Done"}
+						paused={!running.value}
+					/>
+				)}
+			</div>
+
+			<CheckList>
+				<CheckListSection label="Circuit · Round 1 of 3">
+					{GUIDE_ITEMS.map((it) => (
+						<CheckListItem
+							key={it.key}
+							checked={!!checked.value[it.key]}
+							active={current === it.key}
+							onCheckedChange={(v) => {
+								const next = { ...checked.value };
+								if (v) next[it.key] = true;
+								else delete next[it.key];
+								checked.value = next;
+							}}
+						>
+							{guideLabel(it)}
+						</CheckListItem>
+					))}
+				</CheckListSection>
+			</CheckList>
+
+			<Button
+				variant="ghost"
+				size="sm"
+				class="self-start"
+				onClick={() => {
+					checked.value = {};
+				}}
+			>
+				Reset demo
+			</Button>
 		</div>
 	);
 }
@@ -723,6 +866,15 @@ export function DesignElements() {
 						]}
 						disabled
 					/>
+				</PreviewRow>
+			</PageSection>
+
+			<Divider />
+
+			{/* ── Guided session ────────────────────────────── */}
+			<PageSection title="Session screen · Guide toggle">
+				<PreviewRow label="Guide on — countdown follows the checklist; tap or swipe rows to move it, toggle Guide off for the plain timer, Pause pauses both">
+					<GuidedSessionDemo />
 				</PreviewRow>
 			</PageSection>
 

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	computeScrollTop,
+	cursorKey,
 	firstUncheckedKey,
 	nextScrollTarget,
 } from "./autoScroll.js";
@@ -88,5 +89,27 @@ describe("firstUncheckedKey", () => {
 		const all = Object.fromEntries(keys.map((k) => [k, true]));
 		expect(firstUncheckedKey(keys, all)).toBeNull();
 		expect(firstUncheckedKey([], {})).toBeNull();
+	});
+});
+
+describe("cursorKey", () => {
+	it("is the first item when nothing is checked", () => {
+		expect(cursorKey(keys, {})).toBe("0-0-0");
+	});
+
+	it("is the first unchecked item after the highest checked one", () => {
+		expect(cursorKey(keys, { "0-0-0": true })).toBe("0-0-1");
+		expect(cursorKey(keys, { "0-0-0": true, "0-0-1": true })).toBe("0-1-0");
+	});
+
+	it("does not revisit a skipped item above the highest checked", () => {
+		expect(cursorKey(keys, { "0-0-1": true })).toBe("0-1-0");
+	});
+
+	it("is null when nothing is left below", () => {
+		const all = Object.fromEntries(keys.map((k) => [k, true]));
+		expect(cursorKey(keys, all)).toBeNull();
+		expect(cursorKey(keys, { "0-1-1": true })).toBeNull();
+		expect(cursorKey([], {})).toBeNull();
 	});
 });

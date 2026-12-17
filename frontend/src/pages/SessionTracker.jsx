@@ -5,6 +5,7 @@ import { effect, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { useLocation } from "preact-iso";
 import { KeepAwake } from "@capacitor-community/keep-awake";
+import { Timer } from "lucide-preact";
 import { useAuth } from "../Auth.jsx";
 import { Button } from "../components/ui/Button.jsx";
 import {
@@ -28,17 +29,20 @@ import {
 } from "./BoulderingTracker.jsx";
 import { apiFetch } from "../lib/api.js";
 import {
+	cursorKey,
 	firstUncheckedKey,
 	nextScrollTarget,
 	scrollToItem,
 } from "../lib/autoScroll.js";
 import { syncHealthConnectQuietly } from "../lib/healthConnectSync.js";
 import { ActivityPicker } from "../components/shared/ActivityPicker.jsx";
+import { GuideCountdown } from "../components/shared/GuideCountdown.jsx";
 import {
 	convertFitnessWeight,
 	useUnitPreferences,
 } from "../hooks/useUnitPreferences.js";
 import { useDialog } from "../hooks/useDialog.js";
+import { useGuideTimer } from "../hooks/useGuideTimer.js";
 
 // Formats elapsed seconds as HH:MM:SS.
 function formatElapsed(totalSeconds) {
@@ -77,6 +81,22 @@ function orderedItemKeys(programs) {
 		});
 	});
 	return keys;
+}
+
+// Label and duration (null for rep items) of every checklist item, by key.
+function itemInfoByKey(programs) {
+	const info = {};
+	programs.forEach((prog, pi) => {
+		flattenProgram(prog).forEach(({ exercises }, i) => {
+			exercises.forEach((ex, j) => {
+				info[`${pi}-${i}-${j}`] = {
+					label: formatLabel(ex),
+					durationS: ex.duration_s > 0 ? ex.duration_s : null,
+				};
+			});
+		});
+	});
+	return info;
 }
 
 // Format the primary label for a program exercise.
@@ -253,6 +273,28 @@ export function SessionTracker() {
 		);
 	}, [checkedItems.value, sessionPrograms.value]);
 	useEffect(() => () => cancelAnimationFrame(scrollFrameRef.current), []);
+
+	// The current item (highlighted in the list) follows the checked state.
+	const currentKey = cursorKey(
+		orderedItemKeys(sessionPrograms.value),
+		checkedItems.value,
+	);
+
+	// Guide mode: a countdown that follows the checklist cursor and checks timed
+	// items off as they finish. Off by default each session; not persisted.
+	const guide = useSignal(false);
+	const itemInfo = itemInfoByKey(sessionPrograms.value);
+	const currentInfo = currentKey ? itemInfo[currentKey] : null;
+	const guideTimer = useGuideTimer({
+		enabled: guide.value && sessionId.value != null,
+		running: running.value,
+		cursorKey: currentKey,
+		durationS: currentInfo?.durationS ?? null,
+		onComplete: (key) => {
+			// Same write a swipe does.
+			checkedItems.value = { ...checkedItems.value, [key]: true };
+		},
+	});
 
 	// Persist active session to localStorage whenever tracked state changes.
 	useEffect(() => {
@@ -549,7 +591,7 @@ export function SessionTracker() {
 			<div class="page-fixed" style={{ background: "var(--color-bg)" }}>
 				{/* Timer zone — flex-none so it never scrolls or shrinks */}
 				<div
-					class="flex-none flex flex-col gap-4 px-4 py-5 border-b"
+					class="relative flex-none flex flex-col gap-4 px-4 py-5 border-b"
 					style={{
 						background: "var(--color-surface)",
 						borderColor: "var(--color-border)",
@@ -587,6 +629,19 @@ export function SessionTracker() {
 								End Session
 							</Button>
 						)}
+						{started && (
+							<Button
+								variant={guide.value ? "primary" : "outline"}
+								size="md"
+								aria-pressed={guide.value}
+								onClick={() => {
+									guide.value = !guide.value;
+								}}
+							>
+								<Timer size={16} aria-hidden="true" />
+								Guide
+							</Button>
+						)}
 					</div>
 					{notStarted && saveError.value && (
 						<p
@@ -598,7 +653,7 @@ export function SessionTracker() {
 					)}
 
 					{/* Elapsed time */}
-					<div class="flex flex-col items-center gap-1">
+					<div class="flex flex-col items-center">
 						<output
 							class="font-mono text-5xl font-semibold tabular-nums tracking-tight"
 							style={{ color: "var(--color-text)", display: "block" }}
@@ -607,12 +662,16 @@ export function SessionTracker() {
 						>
 							{formatElapsed(elapsed.value)}
 						</output>
-						{started && (
-							<span class="text-xs" style={{ color: "var(--color-muted)" }}>
-								{running.value ? "Running" : "Paused"}
-							</span>
-						)}
 					</div>
+
+					{started && guide.value && (
+						<GuideCountdown
+							remaining={guideTimer.remaining}
+							durationS={guideTimer.durationS}
+							caption={currentInfo ? currentInfo.label : "Done"}
+							paused={!running.value}
+						/>
+					)}
 				</div>
 
 				{/*
@@ -675,9 +734,8 @@ export function SessionTracker() {
 														<CheckListItem
 															key={j}
 															itemKey={`${pi}-${i}-${j}`}
-															defaultChecked={
-																!!checkedItems.value[`${pi}-${i}-${j}`]
-															}
+															active={currentKey === `${pi}-${i}-${j}`}
+															checked={!!checkedItems.value[`${pi}-${i}-${j}`]}
 															onCheckedChange={(v) => {
 																const key = `${pi}-${i}-${j}`;
 																const next = { ...checkedItems.value };
