@@ -55,6 +55,8 @@ function SummaryRow({ label, value }) {
 //   saving         — boolean
 //   saveError      — string or ""
 //   onCancel       — called when user cancels (resumes timer)
+//   onDiscard      — optional; called when user chooses to discard the session
+//                    (the caller confirms before deleting). Hidden when omitted.
 //   onSave         — called when user confirms (writes to DB)
 export function SessionSummaryDialog({
 	openSignal,
@@ -67,6 +69,7 @@ export function SessionSummaryDialog({
 	saving,
 	saveError,
 	onCancel,
+	onDiscard,
 	onSave,
 }) {
 	return (
@@ -184,20 +187,32 @@ export function SessionSummaryDialog({
 
 				{/* Footer actions */}
 				<div
-					class="flex gap-3 justify-end px-6 py-4 border-t shrink-0"
+					class="flex items-center gap-3 px-6 py-4 border-t shrink-0"
 					style={{ borderColor: "var(--color-border)" }}
 				>
-					<Button variant="outline" size="md" onClick={onCancel}>
-						Cancel
-					</Button>
-					<Button
-						variant="primary"
-						size="md"
-						onClick={onSave}
-						disabled={saving}
-					>
-						Save Session
-					</Button>
+					{onDiscard && (
+						<Button
+							variant="destructive"
+							size="md"
+							onClick={onDiscard}
+							disabled={saving}
+						>
+							Discard
+						</Button>
+					)}
+					<div class="flex gap-3 ml-auto">
+						<Button variant="outline" size="md" onClick={onCancel}>
+							Cancel
+						</Button>
+						<Button
+							variant="primary"
+							size="md"
+							onClick={onSave}
+							disabled={saving}
+						>
+							Save Session
+						</Button>
+					</div>
 				</div>
 			</DialogContent>
 		</Dialog>

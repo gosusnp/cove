@@ -13,7 +13,13 @@ let capturedOnSave = null;
 let capturedOnCancel = null;
 
 vi.mock("./SessionSummaryDialog.jsx", () => ({
-	SessionSummaryDialog: ({ openSignal, onCancel, onSave, saveError }) => {
+	SessionSummaryDialog: ({
+		openSignal,
+		onCancel,
+		onDiscard,
+		onSave,
+		saveError,
+	}) => {
 		capturedOnSave = onSave;
 		capturedOnCancel = onCancel;
 		if (!openSignal.value) return null;
@@ -22,6 +28,9 @@ vi.mock("./SessionSummaryDialog.jsx", () => ({
 				{saveError && <p data-testid="dialog-error">{saveError}</p>}
 				<button type="button" onClick={onCancel}>
 					Cancel
+				</button>
+				<button type="button" onClick={onDiscard}>
+					Discard
 				</button>
 				<button type="button" onClick={onSave}>
 					Save Session
@@ -861,29 +870,39 @@ describe("SessionTracker", () => {
 	});
 
 	describe("abort session", () => {
-		it("shows Discard button when session is started", async () => {
+		// Discard lives on the summary screen, reached via End Session.
+		async function openSummary() {
+			fireEvent.click(screen.getByRole("button", { name: "End Session" }));
+			await waitFor(() =>
+				expect(screen.getByTestId("mock-summary-dialog")).toBeInTheDocument(),
+			);
+		}
+
+		it("does not show Discard on the session screen", async () => {
 			mockFetch();
 			renderTracker();
 			await startSession();
 			expect(
-				screen.getByRole("button", { name: "Discard" }),
-			).toBeInTheDocument();
-		});
-
-		it("does not show Discard button before session starts", () => {
-			mockFetch();
-			renderTracker();
-			expect(
 				screen.queryByRole("button", { name: "Discard" }),
 			).not.toBeInTheDocument();
+		});
+
+		it("shows Discard on the summary screen", async () => {
+			mockFetch();
+			renderTracker();
+			await startSession();
+			await openSummary();
+			expect(
+				screen.getByRole("button", { name: "Discard" }),
+			).toBeInTheDocument();
 		});
 
 		it("opens a confirmation dialog when Discard is clicked", async () => {
 			mockFetch();
 			renderTracker();
 			await startSession();
+			await openSummary();
 			fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-			expect(screen.getByRole("dialog")).toBeInTheDocument();
 			expect(screen.getByText("Discard session?")).toBeInTheDocument();
 		});
 
@@ -891,14 +910,15 @@ describe("SessionTracker", () => {
 			mockFetch();
 			renderTracker();
 			await startSession();
+			await openSummary();
 
 			fireEvent.click(screen.getByRole("button", { name: "Discard" }));
 			await waitFor(() =>
 				expect(screen.getByText("Discard session?")).toBeInTheDocument(),
 			);
 
-			// After the dialog opens there are two "Discard" buttons: the one in the
-			// controls and the confirm button inside the dialog. Click the last one.
+			// Two "Discard" buttons now: the summary's and the confirm dialog's.
+			// The confirm button is rendered last.
 			const discardBtns = screen.getAllByRole("button", { name: "Discard" });
 			fireEvent.click(discardBtns[discardBtns.length - 1]);
 
@@ -916,6 +936,7 @@ describe("SessionTracker", () => {
 			mockFetch({ deleteOk: false });
 			renderTracker();
 			await startSession();
+			await openSummary();
 
 			// Seed localStorage so we can verify it is NOT cleared on failure.
 			localStorage.setItem(
@@ -929,7 +950,6 @@ describe("SessionTracker", () => {
 			);
 
 			const confirmBtns = screen.getAllByRole("button", { name: "Discard" });
-			// The confirm button inside the dialog (last one rendered).
 			fireEvent.click(confirmBtns[confirmBtns.length - 1]);
 
 			await waitFor(() =>

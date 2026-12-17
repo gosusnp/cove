@@ -555,23 +555,6 @@ export function SessionTracker() {
 						borderColor: "var(--color-border)",
 					}}
 				>
-					{/* Elapsed time */}
-					<div class="flex flex-col items-center gap-1">
-						<output
-							class="font-mono text-5xl font-semibold tabular-nums tracking-tight"
-							style={{ color: "var(--color-text)", display: "block" }}
-							aria-live="polite"
-							aria-label={`Elapsed time ${formatElapsed(elapsed.value)}`}
-						>
-							{formatElapsed(elapsed.value)}
-						</output>
-						{started && (
-							<span class="text-xs" style={{ color: "var(--color-muted)" }}>
-								{running.value ? "Running" : "Paused"}
-							</span>
-						)}
-					</div>
-
 					{/* Controls */}
 					<div class="flex gap-3 justify-center">
 						{notStarted && (
@@ -604,16 +587,6 @@ export function SessionTracker() {
 								End Session
 							</Button>
 						)}
-						{started && (
-							<Button
-								variant="ghost"
-								size="md"
-								onClick={abortDialog.show}
-								disabled={saving.value}
-							>
-								Discard
-							</Button>
-						)}
 					</div>
 					{notStarted && saveError.value && (
 						<p
@@ -623,6 +596,23 @@ export function SessionTracker() {
 							{saveError.value}
 						</p>
 					)}
+
+					{/* Elapsed time */}
+					<div class="flex flex-col items-center gap-1">
+						<output
+							class="font-mono text-5xl font-semibold tabular-nums tracking-tight"
+							style={{ color: "var(--color-text)", display: "block" }}
+							aria-live="polite"
+							aria-label={`Elapsed time ${formatElapsed(elapsed.value)}`}
+						>
+							{formatElapsed(elapsed.value)}
+						</output>
+						{started && (
+							<span class="text-xs" style={{ color: "var(--color-muted)" }}>
+								{running.value ? "Running" : "Paused"}
+							</span>
+						)}
+					</div>
 				</div>
 
 				{/*
@@ -747,6 +737,7 @@ export function SessionTracker() {
 				saving={saving.value}
 				saveError={saveError.value}
 				onCancel={handleSummaryCancel}
+				onDiscard={abortDialog.show}
 				onSave={handleSave}
 			/>
 

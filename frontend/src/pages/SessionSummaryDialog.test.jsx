@@ -152,6 +152,29 @@ describe("SessionSummaryDialog", () => {
 		expect(onSave).toHaveBeenCalledOnce();
 	});
 
+	it("shows Discard and calls onDiscard when clicked", () => {
+		const onDiscard = vi.fn();
+		render(<SessionSummaryDialog {...makeProps({ onDiscard })} />);
+		fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+		expect(onDiscard).toHaveBeenCalledTimes(1);
+	});
+
+	it("hides Discard when no onDiscard handler is given", () => {
+		render(<SessionSummaryDialog {...makeProps()} />);
+		expect(
+			screen.queryByRole("button", { name: "Discard" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("disables Discard when saving", () => {
+		render(
+			<SessionSummaryDialog
+				{...makeProps({ onDiscard: vi.fn(), saving: true })}
+			/>,
+		);
+		expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
+	});
+
 	it("disables Save Session when saving", () => {
 		render(<SessionSummaryDialog {...makeProps({ saving: true })} />);
 		expect(screen.getByRole("button", { name: "Save Session" })).toBeDisabled();
