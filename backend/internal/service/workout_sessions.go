@@ -28,7 +28,7 @@ func NewWorkoutSessionService(db *sql.DB, s *store.WorkoutSessionStore, enc cryp
 // allowedSessionLabels is the set of valid label values. Service-level
 // validation is intentional — keeps the DB schema unconstrained and allows
 // the allowed set to be made DB-driven in the future without a migration.
-var allowedSessionLabels = []string{"deload", "recovery"}
+var allowedSessionLabels = []string{"routine", "deload", "recovery"}
 
 var allowedSessionLabelSet = func() map[string]bool {
 	m := make(map[string]bool, len(allowedSessionLabels))

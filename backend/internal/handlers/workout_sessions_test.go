@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -61,8 +62,9 @@ func TestWorkoutSessionHandler_Labels(t *testing.T) {
 			Labels []string `json:"labels"`
 		}
 		DecodeJSON(t, w, &got)
-		if len(got.Labels) == 0 {
-			t.Error("expected non-empty labels list")
+		want := []string{"routine", "deload", "recovery"}
+		if !slices.Equal(got.Labels, want) {
+			t.Errorf("got labels %v, want %v", got.Labels, want)
 		}
 	})
 

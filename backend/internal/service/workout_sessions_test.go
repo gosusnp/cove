@@ -200,14 +200,14 @@ func TestWorkoutSessionService_Labels(t *testing.T) {
 	t.Run("valid labels stored and returned", func(t *testing.T) {
 		svc, ctx := newTestWorkoutSessionService(t)
 		ws, err := svc.Create(ctx, store.WorkoutSessionParams{
-			SensitiveData: domain.SessionSensitiveData{Labels: []crypto.SensitiveString{crypto.NewSensitiveString("deload"), crypto.NewSensitiveString("recovery")}},
+			SensitiveData: domain.SessionSensitiveData{Labels: []crypto.SensitiveString{crypto.NewSensitiveString("routine"), crypto.NewSensitiveString("deload"), crypto.NewSensitiveString("recovery")}},
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if err := ws.UseSensitiveData(ctx, func(sd domain.SessionSensitiveData) error {
-			if len(sd.Labels) != 2 || sd.Labels[0].String() != "deload" || sd.Labels[1].String() != "recovery" {
-				t.Errorf("got labels %v, want [deload recovery]", sd.Labels)
+			if len(sd.Labels) != 3 || sd.Labels[0].String() != "routine" || sd.Labels[1].String() != "deload" || sd.Labels[2].String() != "recovery" {
+				t.Errorf("got labels %v, want [routine deload recovery]", sd.Labels)
 			}
 			return nil
 		}); err != nil {

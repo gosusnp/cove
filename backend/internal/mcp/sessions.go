@@ -84,7 +84,7 @@ func createSessionError(err error) error {
 func registerSessionTools(server *mcp.Server, sessions *service.WorkoutSessionService) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_session",
-		Description: "Create a historical workout session. All fields are optional — supply only what you know. Supply completed_at for finished sessions: a session without it is open, and a user may have only one open session at a time. labels is an optional array of classification tags (e.g. [\"deload\", \"recovery\"]).",
+		Description: "Create a historical workout session. All fields are optional — supply only what you know. Supply completed_at for finished sessions: a session without it is open, and a user may have only one open session at a time. labels is an optional array of classification tags (any of \"routine\", \"deload\", \"recovery\").",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, params createSessionParams) (*mcp.CallToolResult, struct{}, error) {
 		p, err := buildSessionParams(params)
 		if err != nil {
