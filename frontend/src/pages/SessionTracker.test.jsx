@@ -745,6 +745,21 @@ describe("SessionTracker", () => {
 				);
 			});
 
+			it("starts paused until the countdown is tapped", async () => {
+				await startGuided();
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				await waitFor(() =>
+					expect(
+						screen.getByRole("button", { name: "Resume guide" }),
+					).toBeInTheDocument(),
+				);
+				expect(screen.getByText(/^Paused · /)).toBeInTheDocument();
+				fireEvent.click(screen.getByRole("button", { name: "Resume guide" }));
+				expect(
+					screen.getByRole("button", { name: "Pause guide" }),
+				).toBeInTheDocument();
+			});
+
 			it("shows a placeholder when the current item is a rep item", async () => {
 				await startGuided({ "0-0-0": true, "0-0-1": true });
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
@@ -771,6 +786,8 @@ describe("SessionTracker", () => {
 				await waitFor(() =>
 					expect(screen.getByText("0:01")).toBeInTheDocument(),
 				);
+				// The guide starts paused; tap the countdown to start it.
+				fireEvent.click(screen.getByRole("button", { name: "Resume guide" }));
 
 				await waitFor(
 					() =>

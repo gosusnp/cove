@@ -238,6 +238,7 @@ test: {
     "react-markdown":                  resolve(import.meta.dirname, "src/__mocks__/react-markdown.jsx"),
     "@capacitor/core":                 resolve(import.meta.dirname, "src/__mocks__/capacitor-core.js"),
     "@capacitor-community/keep-awake": resolve(import.meta.dirname, "src/__mocks__/capacitor-keep-awake.js"),
+    "@capacitor-community/bluetooth-le": resolve(import.meta.dirname, "src/__mocks__/capacitor-bluetooth-le.js"),
     "@capgo/capacitor-social-login":   resolve(import.meta.dirname, "src/__mocks__/capacitor-social-login.js"),
     "@capgo/capacitor-updater":        resolve(import.meta.dirname, "src/__mocks__/capgo-capacitor-updater.js"),
   },

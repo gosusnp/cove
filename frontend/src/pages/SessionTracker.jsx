@@ -5,7 +5,14 @@ import { effect, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { useLocation } from "preact-iso";
 import { KeepAwake } from "@capacitor-community/keep-awake";
-import { Pause, Play, Square, Timer } from "lucide-preact";
+import {
+	Bluetooth,
+	BluetoothConnected,
+	Pause,
+	Play,
+	Square,
+	Timer,
+} from "lucide-preact";
 import { useAuth } from "../Auth.jsx";
 import { Button } from "../components/ui/Button.jsx";
 import {
@@ -37,11 +44,16 @@ import {
 import { syncHealthConnectQuietly } from "../lib/healthConnectSync.js";
 import { ActivityPicker } from "../components/shared/ActivityPicker.jsx";
 import { GuideCountdown } from "../components/shared/GuideCountdown.jsx";
+import { LoadMeter } from "../components/shared/LoadMeter.jsx";
+import { LoadReadout } from "../components/shared/LoadReadout.jsx";
+import { STATE as LOAD_STATE } from "../lib/load/loadSource.js";
+import { TindeqLoadSource } from "../lib/load/tindeqLoadSource.js";
 import {
 	convertFitnessWeight,
 	useUnitPreferences,
 } from "../hooks/useUnitPreferences.js";
 import { useDialog } from "../hooks/useDialog.js";
+import { useLoadHold } from "../hooks/useLoadHold.js";
 import { useGuideTimer } from "../hooks/useGuideTimer.js";
 
 // Formats elapsed seconds as HH:MM:SS.
@@ -92,6 +104,12 @@ function itemInfoByKey(programs) {
 				info[`${pi}-${i}-${j}`] = {
 					label: formatLabel(ex),
 					durationS: ex.duration_s > 0 ? ex.duration_s : null,
+					// A timed item with a weight is a load hold when a Tindeq is
+					// connected: the weight is the target force. Rests have none.
+					targetKg:
+						ex.duration_s > 0 && ex.weight > 0
+							? convertFitnessWeight(ex.weight, ex.weight_unit ?? "kg", "kg")
+							: null,
 				};
 			});
 		});
@@ -283,17 +301,49 @@ export function SessionTracker() {
 	// Guide mode: a countdown that follows the checklist cursor and checks timed
 	// items off as they finish. Off by default each session; not persisted.
 	const guide = useSignal(false);
+	// Pauses the guide (countdown and load hold) without pausing the session.
+	const guidePaused = useSignal(false);
+
+	// Tindeq Progressor connection. Lives for the page; disconnected on leave.
+	const loadSourceRef = useRef(null);
+	if (loadSourceRef.current == null) {
+		loadSourceRef.current = new TindeqLoadSource();
+	}
+	const loadSource = loadSourceRef.current;
+	useEffect(() => () => void loadSource.disconnect(), [loadSource]);
+	const loadLinked = [LOAD_STATE.CONNECTING, LOAD_STATE.CONNECTED].includes(
+		loadSource.state.value,
+	);
 	const itemInfo = itemInfoByKey(sessionPrograms.value);
 	const currentInfo = currentKey ? itemInfo[currentKey] : null;
+
+	// With a Tindeq connected, a guided item that has a weight and a duration
+	// becomes a load hold: the countdown counts only time in the target band
+	// and the item completes when the load is released.
+	const holdActive =
+		guide.value &&
+		sessionId.value != null &&
+		loadSource.state.value === LOAD_STATE.CONNECTED &&
+		currentInfo?.targetKg != null;
+	const completeItem = (key) => {
+		// Same write a swipe does.
+		checkedItems.value = { ...checkedItems.value, [key]: true };
+	};
+	const loadHold = useLoadHold({
+		source: loadSource,
+		active: holdActive,
+		running: running.value && !guidePaused.value,
+		itemKey: currentKey,
+		targetKg: currentInfo?.targetKg ?? null,
+		durationS: currentInfo?.durationS ?? null,
+		onReleased: completeItem,
+	});
 	const guideTimer = useGuideTimer({
-		enabled: guide.value && sessionId.value != null,
-		running: running.value,
+		enabled: guide.value && sessionId.value != null && !holdActive,
+		running: running.value && !guidePaused.value,
 		cursorKey: currentKey,
 		durationS: currentInfo?.durationS ?? null,
-		onComplete: (key) => {
-			// Same write a swipe does.
-			checkedItems.value = { ...checkedItems.value, [key]: true };
-		},
+		onComplete: completeItem,
 	});
 
 	// Persist active session to localStorage whenever tracked state changes.
@@ -640,9 +690,34 @@ export function SessionTracker() {
 							disabled={notStarted}
 							onClick={() => {
 								guide.value = !guide.value;
+								// A fresh guide starts paused; the user taps the countdown
+								// to start it. Off is a clean slate.
+								guidePaused.value = guide.value;
 							}}
 						>
 							<Timer size={20} aria-hidden="true" />
+						</Button>
+						<Button
+							variant={
+								loadSource.state.value === LOAD_STATE.CONNECTED
+									? "primary"
+									: "outline"
+							}
+							size="icon-lg"
+							aria-label="Tindeq"
+							title={
+								loadLinked ? "Disconnect Tindeq" : "Connect Tindeq Progressor"
+							}
+							aria-pressed={loadLinked}
+							onClick={() =>
+								loadLinked ? loadSource.disconnect() : loadSource.connect()
+							}
+						>
+							{loadSource.state.value === LOAD_STATE.CONNECTED ? (
+								<BluetoothConnected size={20} aria-hidden="true" />
+							) : (
+								<Bluetooth size={20} aria-hidden="true" />
+							)}
 						</Button>
 					</div>
 					{notStarted && saveError.value && (
@@ -666,12 +741,26 @@ export function SessionTracker() {
 						</output>
 					</div>
 
+					<LoadReadout source={loadSource} />
+					<LoadMeter
+						source={loadSource}
+						snapshot={loadHold.snapshot}
+						unit={fitnessWeightUnit}
+					/>
+
 					{started && guide.value && (
 						<GuideCountdown
-							remaining={guideTimer.remaining}
-							durationS={guideTimer.durationS}
+							remaining={holdActive ? loadHold.remaining : guideTimer.remaining}
+							durationS={
+								holdActive ? currentInfo.durationS : guideTimer.durationS
+							}
 							caption={currentInfo ? currentInfo.label : "Done"}
 							paused={!running.value}
+							guidePaused={guidePaused.value}
+							onTogglePause={() => {
+								guidePaused.value = !guidePaused.value;
+							}}
+							gate={holdActive ? loadHold.gate : undefined}
 						/>
 					)}
 				</div>

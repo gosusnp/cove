@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { signal } from "@preact/signals";
-import { act, render, screen } from "@testing-library/preact";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { describe, expect, it, vi } from "vitest";
 import { GuideCountdown } from "./GuideCountdown.jsx";
 
 describe("GuideCountdown", () => {
@@ -54,5 +54,40 @@ describe("GuideCountdown", () => {
 		});
 		expect(screen.getByText("0:05")).toBeInTheDocument();
 		expect(screen.queryByText("0:10")).not.toBeInTheDocument();
+	});
+
+	it("is not a button without a pause handler", () => {
+		render(<GuideCountdown remaining={signal(5)} durationS={10} caption="x" />);
+		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("toggles the guide pause when tapped", () => {
+		const onTogglePause = vi.fn();
+		render(
+			<GuideCountdown
+				remaining={signal(5)}
+				durationS={10}
+				caption="Crimp"
+				onTogglePause={onTogglePause}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Pause guide" }));
+		expect(onTogglePause).toHaveBeenCalledTimes(1);
+	});
+
+	it("labels a paused guide and offers resume", () => {
+		render(
+			<GuideCountdown
+				remaining={signal(5)}
+				durationS={10}
+				caption="Crimp"
+				guidePaused
+				onTogglePause={() => {}}
+			/>,
+		);
+		expect(screen.getByText("Paused · Crimp")).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Resume guide" }),
+		).toHaveAttribute("aria-pressed", "true");
 	});
 });

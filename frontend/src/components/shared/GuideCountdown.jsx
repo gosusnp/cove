@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { formatCountdown } from "../../lib/guide.js";
+import { cn } from "../../lib/utils.js";
+import { Button } from "../ui/Button.jsx";
 
 // GuideCountdown is the row shown under the elapsed counter in guide mode: the
 // current exercise on the left, the countdown on the right, and a progress bar
@@ -15,34 +17,66 @@ import { formatCountdown } from "../../lib/guide.js";
 //   durationS — duration of the current item, or null (drives the progress bar)
 //   caption   — current exercise label
 //   paused    — dims the countdown while the session is paused
-export function GuideCountdown({ remaining, durationS, caption, paused }) {
+//   gate      — optional signal; false dims the countdown (load hold out of range)
+//   guidePaused   — the guide alone is paused (the session timer keeps running)
+//   onTogglePause — makes the row a button that pauses/resumes the guide
+export function GuideCountdown({
+	remaining,
+	durationS,
+	caption,
+	paused,
+	gate,
+	guidePaused,
+	onTogglePause,
+}) {
 	const left = remaining.value;
 	const counting = left != null;
 	const progress = counting && durationS ? 1 - left / durationS : 0;
 
+	const row = (
+		<>
+			<span
+				class="text-xs truncate min-w-0"
+				style={{ color: "var(--color-muted)" }}
+			>
+				{guidePaused ? `Paused · ${caption}` : caption}
+			</span>
+			<output
+				class="shrink-0 text-4xl font-bold tabular-nums leading-none"
+				style={{
+					color: "var(--color-text)",
+					opacity: !counting
+						? 0.25
+						: paused || guidePaused || gate?.value === false
+							? 0.4
+							: 1,
+					transition: "opacity 0.15s ease-out",
+				}}
+				aria-label={
+					counting ? `Countdown ${formatCountdown(left)}` : "No countdown"
+				}
+			>
+				{counting ? formatCountdown(left) : "-:--"}
+			</output>
+		</>
+	);
+	const rowClass = "flex items-end justify-between gap-4";
+
 	return (
 		<>
-			<div class="flex items-end justify-between gap-4">
-				<span
-					class="text-xs truncate min-w-0"
-					style={{ color: "var(--color-muted)" }}
+			{onTogglePause ? (
+				<Button
+					variant="unstyled"
+					class={cn("w-full", rowClass)}
+					aria-label={guidePaused ? "Resume guide" : "Pause guide"}
+					aria-pressed={!!guidePaused}
+					onClick={onTogglePause}
 				>
-					{caption}
-				</span>
-				<output
-					class="shrink-0 text-4xl font-bold tabular-nums leading-none"
-					style={{
-						color: "var(--color-text)",
-						opacity: !counting ? 0.25 : paused ? 0.4 : 1,
-						transition: "opacity 0.15s ease-out",
-					}}
-					aria-label={
-						counting ? `Countdown ${formatCountdown(left)}` : "No countdown"
-					}
-				>
-					{counting ? formatCountdown(left) : "-:--"}
-				</output>
-			</div>
+					{row}
+				</Button>
+			) : (
+				<div class={rowClass}>{row}</div>
+			)}
 
 			{counting && (
 				<div

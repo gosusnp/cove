@@ -37,6 +37,10 @@ export default defineConfig({
 				import.meta.dirname,
 				"src/__mocks__/capacitor-keep-awake.js",
 			),
+			"@capacitor-community/bluetooth-le": resolve(
+				import.meta.dirname,
+				"src/__mocks__/capacitor-bluetooth-le.js",
+			),
 			"@capgo/capacitor-social-login": resolve(
 				import.meta.dirname,
 				"src/__mocks__/capacitor-social-login.js",
