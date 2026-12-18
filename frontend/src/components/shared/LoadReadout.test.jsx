@@ -44,4 +44,14 @@ describe("LoadReadout", () => {
 		).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Tare" })).toBeNull();
 	});
+
+	it("does not clip a long error", async () => {
+		const src = new FakeLoadSource();
+		src.failConnect = "Couldn't connect to the Progressor (notifications: x).";
+		render(<LoadReadout source={src} />);
+		await act(async () => {
+			await src.connect();
+		});
+		expect(screen.getByText(/notifications: x/)).not.toHaveClass("truncate");
+	});
 });

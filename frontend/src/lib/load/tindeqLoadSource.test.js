@@ -110,11 +110,86 @@ describe("TindeqLoadSource", () => {
 	});
 
 	it("reports a failed connect", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
 		BleClient.connect.mockRejectedValue(new Error("gatt failure"));
 		const src = new TindeqLoadSource();
 		await src.connect();
 		expect(src.state.value).toBe(STATE.ERROR);
 		expect(src.error.value).toMatch(/couldn't connect/i);
+		expect(src.error.value).toContain("connect: gatt failure");
+	});
+
+	it("explains a missing native plugin", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		BleClient.initialize.mockRejectedValue(
+			new Error('"BluetoothLe" plugin is not implemented on android'),
+		);
+		const src = new TindeqLoadSource();
+		await src.connect();
+		expect(src.state.value).toBe(STATE.ERROR);
+		expect(src.error.value).toMatch(/rebuild the android app/i);
+	});
+
+	it("logs the failing step and the device's services", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		BleClient.startNotifications.mockRejectedValue({
+			message: "Characteristic not found.",
+		});
+		vi.spyOn(BleClient, "getServices").mockResolvedValue([
+			{ uuid: "svc-1", characteristics: [{ uuid: "char-1" }] },
+			{ uuid: SERVICE_UUID, characteristics: [] },
+		]);
+		const src = new TindeqLoadSource();
+		await src.connect();
+		expect(src.state.value).toBe(STATE.ERROR);
+		expect(src.error.value).toMatch(/expected bluetooth service/i);
+		const lines = log.mock.calls.map((c) => c.join(" "));
+		expect(lines.some((l) => l.includes("failed at notifications"))).toBe(true);
+		expect(lines.some((l) => l.includes("svc-1") && l.includes("char-1"))).toBe(
+			true,
+		);
+	});
+
+	it("rediscovers services when the first list is empty", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(BleClient, "getServices")
+			.mockResolvedValueOnce([])
+			.mockResolvedValue([{ uuid: SERVICE_UUID, characteristics: [] }]);
+		const discover = vi
+			.spyOn(BleClient, "discoverServices")
+			.mockResolvedValue();
+		const src = new TindeqLoadSource();
+		const connecting = src.connect();
+		await vi.runAllTimersAsync();
+		await connecting;
+		vi.useRealTimers();
+		expect(discover).toHaveBeenCalledTimes(1);
+		expect(src.state.value).toBe(STATE.CONNECTED);
+	});
+
+	it("fails clearly when the service never appears", async () => {
+		vi.useFakeTimers();
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.spyOn(BleClient, "getServices").mockResolvedValue([]);
+		const discover = vi
+			.spyOn(BleClient, "discoverServices")
+			.mockResolvedValue();
+		const src = new TindeqLoadSource();
+		const connecting = src.connect();
+		await vi.runAllTimersAsync();
+		await connecting;
+		vi.useRealTimers();
+		expect(discover).toHaveBeenCalledTimes(2);
+		expect(src.state.value).toBe(STATE.ERROR);
+		expect(src.error.value).toMatch(/expected bluetooth service/i);
+		expect(BleClient.startNotifications).not.toHaveBeenCalled();
+	});
+
+	it("skips the service check where services cannot be listed", async () => {
+		vi.spyOn(BleClient, "getServices").mockRejectedValue(new Error("nope"));
+		const src = new TindeqLoadSource();
+		await src.connect();
+		expect(src.state.value).toBe(STATE.CONNECTED);
 	});
 
 	it("flags an unexpected link loss but not a requested disconnect", async () => {

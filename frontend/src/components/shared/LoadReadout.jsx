@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { STATE } from "../../lib/load/loadSource.js";
+import { cn } from "../../lib/utils.js";
 import { Button } from "../ui/Button.jsx";
 
 // LoadReadout is the connection row for a load sensor: status on the left (the
@@ -9,8 +10,8 @@ import { Button } from "../ui/Button.jsx";
 // connected. It renders nothing when disconnected. The live value lives in
 // LoadMeter.
 //
-// The row has a fixed height so it never moves the layout when the state
-// changes.
+// The row has a minimum height so it does not move the layout when the state
+// changes. Errors wrap rather than clip, because they carry the failing step.
 //
 // Props:
 //   source — a LoadSource
@@ -26,9 +27,13 @@ export function LoadReadout({ source }) {
 				: (source.deviceName.value ?? "Connected");
 
 	return (
-		<div class="flex h-8 items-center justify-between gap-3">
+		<div class="flex min-h-8 items-center justify-between gap-3">
 			<span
-				class="text-xs truncate min-w-0"
+				class={cn(
+					"text-xs min-w-0",
+					// Errors carry the failing step, so they wrap instead of clipping.
+					state !== STATE.ERROR && "truncate",
+				)}
 				style={{
 					color:
 						state === STATE.ERROR ? "var(--color-error)" : "var(--color-muted)",

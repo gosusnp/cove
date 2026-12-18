@@ -33,8 +33,9 @@ frontend/         — Preact + Vite + Tailwind v4
     components/
       shared/     — cross-cutting app components (Nav, ActivityPicker, …)
       ui/         — gold standard primitives (Button, Dialog, Switch, NavigationMenu, NavigationMenuBrand, TopBar, Avatar)
-    hooks/        — signal-based hooks (useDialog, …)
+    hooks/        — signal-based hooks (useDialog, useGuideTimer, useLoadHold, …)
     lib/          — shared utilities (cn, apiFetch)
+      load/       — force-sensor layer: LoadSource interface, Tindeq BLE source, fake source, hold logic
     pages/        — route-level page components
 docs/             — architecture and style guides
 ```

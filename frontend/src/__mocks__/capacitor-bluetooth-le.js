@@ -14,4 +14,12 @@ export const BleClient = {
 	startNotifications: async () => {},
 	stopNotifications: async () => {},
 	write: async () => {},
+	// Reports the Progressor service so the connect-time check passes by default.
+	getServices: async () => [
+		{
+			uuid: "7e4e1701-1ea6-40c9-9dcc-13d34ffead57",
+			characteristics: [],
+		},
+	],
+	discoverServices: async () => {},
 };
