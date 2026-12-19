@@ -736,6 +736,9 @@ describe("SessionTracker", () => {
 			it("shows the current item's countdown when turned on", async () => {
 				await startGuided();
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Start guide" }),
+				);
 				await waitFor(() =>
 					expect(screen.getByText("0:20")).toBeInTheDocument(),
 				);
@@ -745,14 +748,18 @@ describe("SessionTracker", () => {
 				);
 			});
 
-			it("starts paused until the countdown is tapped", async () => {
+			it("waits to be started, then pauses and resumes", async () => {
 				await startGuided();
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
-				await waitFor(() =>
-					expect(
-						screen.getByRole("button", { name: "Resume guide" }),
-					).toBeInTheDocument(),
-				);
+				const start = await screen.findByRole("button", {
+					name: "Start guide",
+				});
+				expect(screen.getByText("Tap to start")).toBeInTheDocument();
+				// Not started yet is not the same as paused.
+				expect(screen.queryByText(/^Paused · /)).not.toBeInTheDocument();
+				fireEvent.click(start);
+				expect(screen.queryByText("Tap to start")).not.toBeInTheDocument();
+				fireEvent.click(screen.getByRole("button", { name: "Pause guide" }));
 				expect(screen.getByText(/^Paused · /)).toBeInTheDocument();
 				fireEvent.click(screen.getByRole("button", { name: "Resume guide" }));
 				expect(
@@ -760,9 +767,28 @@ describe("SessionTracker", () => {
 				).toBeInTheDocument();
 			});
 
+			it("waits to be started again after the guide is turned off and on", async () => {
+				await startGuided();
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Start guide" }),
+				);
+				expect(screen.queryByText("Tap to start")).not.toBeInTheDocument();
+
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				expect(await screen.findByText("Tap to start")).toBeInTheDocument();
+				expect(
+					screen.getByRole("button", { name: "Start guide" }),
+				).toBeInTheDocument();
+			});
+
 			it("shows a placeholder when the current item is a rep item", async () => {
 				await startGuided({ "0-0-0": true, "0-0-1": true });
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Start guide" }),
+				);
 				await waitFor(() =>
 					expect(screen.getByText("-:--")).toBeInTheDocument(),
 				);
@@ -771,9 +797,14 @@ describe("SessionTracker", () => {
 			it("follows the cursor when a row is tapped", async () => {
 				await startGuided();
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Start guide" }),
+				);
 				await waitFor(() =>
 					expect(screen.getByText("0:20")).toBeInTheDocument(),
 				);
+				// Pause so the 1 s item does not finish under the assertion.
+				fireEvent.click(screen.getByRole("button", { name: "Pause guide" }));
 				fireEvent.click(screen.getByRole("button", { name: /Plank/ }));
 				await waitFor(() =>
 					expect(screen.getByText("0:01")).toBeInTheDocument(),
@@ -783,11 +814,10 @@ describe("SessionTracker", () => {
 			it("checks the item off when its countdown finishes", async () => {
 				const { container } = await startGuided({ "0-0-0": true });
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
-				await waitFor(() =>
-					expect(screen.getByText("0:01")).toBeInTheDocument(),
+				// The guide waits to be started; tap the countdown to start it.
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Start guide" }),
 				);
-				// The guide starts paused; tap the countdown to start it.
-				fireEvent.click(screen.getByRole("button", { name: "Resume guide" }));
 
 				await waitFor(
 					() =>
@@ -809,6 +839,9 @@ describe("SessionTracker", () => {
 				await startGuided({ "0-0-0": true });
 				fireEvent.click(screen.getByRole("button", { name: "Pause" }));
 				fireEvent.click(screen.getByRole("button", { name: "Guide" }));
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Start guide" }),
+				);
 				await waitFor(() =>
 					expect(screen.getByText("0:01")).toBeInTheDocument(),
 				);

@@ -303,6 +303,9 @@ export function SessionTracker() {
 	const guide = useSignal(false);
 	// Pauses the guide (countdown and load hold) without pausing the session.
 	const guidePaused = useSignal(false);
+	// True from turning the guide on until the first tap on the countdown row,
+	// which starts it. Distinguishes "not started" from "paused".
+	const guideReady = useSignal(false);
 
 	// Tindeq Progressor connection. Lives for the page; disconnected on leave.
 	const loadSourceRef = useRef(null);
@@ -690,9 +693,10 @@ export function SessionTracker() {
 							disabled={notStarted}
 							onClick={() => {
 								guide.value = !guide.value;
-								// A fresh guide starts paused; the user taps the countdown
-								// to start it. Off is a clean slate.
+								// A fresh guide waits for a tap on the countdown row to
+								// start. Off is a clean slate.
 								guidePaused.value = guide.value;
+								guideReady.value = guide.value;
 							}}
 						>
 							<Timer size={20} aria-hidden="true" />
@@ -756,8 +760,10 @@ export function SessionTracker() {
 							}
 							caption={currentInfo ? currentInfo.label : "Done"}
 							paused={!running.value}
+							ready={guideReady.value}
 							guidePaused={guidePaused.value}
 							onTogglePause={() => {
+								guideReady.value = false;
 								guidePaused.value = !guidePaused.value;
 							}}
 							gate={holdActive ? loadHold.gate : undefined}

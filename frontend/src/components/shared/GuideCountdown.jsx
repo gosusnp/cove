@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jimmy Ma
 // SPDX-License-Identifier: Elastic-2.0
 
+import { Pause, Play } from "lucide-preact";
 import { formatCountdown } from "../../lib/guide.js";
 import { cn } from "../../lib/utils.js";
 import { Button } from "../ui/Button.jsx";
@@ -18,6 +19,8 @@ import { Button } from "../ui/Button.jsx";
 //   caption   — current exercise label
 //   paused    — dims the countdown while the session is paused
 //   gate      — optional signal; false dims the countdown (load hold out of range)
+//   ready         — the guide has not been started yet: the countdown is replaced
+//                   by a "Tap to start" prompt (the row is the start control)
 //   guidePaused   — the guide alone is paused (the session timer keeps running)
 //   onTogglePause — makes the row a button that pauses/resumes the guide
 export function GuideCountdown({
@@ -26,6 +29,7 @@ export function GuideCountdown({
 	caption,
 	paused,
 	gate,
+	ready,
 	guidePaused,
 	onTogglePause,
 }) {
@@ -39,25 +43,54 @@ export function GuideCountdown({
 				class="text-xs truncate min-w-0"
 				style={{ color: "var(--color-muted)" }}
 			>
-				{guidePaused ? `Paused · ${caption}` : caption}
+				{guidePaused && !ready ? `Paused · ${caption}` : caption}
 			</span>
-			<output
-				class="shrink-0 text-4xl font-bold tabular-nums leading-none"
-				style={{
-					color: "var(--color-text)",
-					opacity: !counting
-						? 0.25
-						: paused || guidePaused || gate?.value === false
-							? 0.4
-							: 1,
-					transition: "opacity 0.15s ease-out",
-				}}
-				aria-label={
-					counting ? `Countdown ${formatCountdown(left)}` : "No countdown"
-				}
-			>
-				{counting ? formatCountdown(left) : "-:--"}
-			</output>
+			{ready ? (
+				<span
+					class="shrink-0 flex items-center gap-2 text-2xl font-bold leading-none"
+					style={{ color: "var(--color-accent)" }}
+				>
+					<Play size={24} aria-hidden="true" />
+					Tap to start
+				</span>
+			) : (
+				<span class="shrink-0 flex items-end gap-3">
+					{/* The icon shows what a tap does: pause while running, resume while paused. */}
+					{onTogglePause &&
+						(guidePaused ? (
+							<Play
+								size={22}
+								class="mb-1"
+								style={{ color: "var(--color-accent)" }}
+								aria-hidden="true"
+							/>
+						) : (
+							<Pause
+								size={22}
+								class="mb-1"
+								style={{ color: "var(--color-muted)" }}
+								aria-hidden="true"
+							/>
+						))}
+					<output
+						class="text-4xl font-bold tabular-nums leading-none"
+						style={{
+							color: "var(--color-text)",
+							opacity: !counting
+								? 0.25
+								: paused || guidePaused || gate?.value === false
+									? 0.4
+									: 1,
+							transition: "opacity 0.15s ease-out",
+						}}
+						aria-label={
+							counting ? `Countdown ${formatCountdown(left)}` : "No countdown"
+						}
+					>
+						{counting ? formatCountdown(left) : "-:--"}
+					</output>
+				</span>
+			)}
 		</>
 	);
 	const rowClass = "flex items-end justify-between gap-4";
@@ -68,8 +101,10 @@ export function GuideCountdown({
 				<Button
 					variant="unstyled"
 					class={cn("w-full", rowClass)}
-					aria-label={guidePaused ? "Resume guide" : "Pause guide"}
-					aria-pressed={!!guidePaused}
+					aria-label={
+						ready ? "Start guide" : guidePaused ? "Resume guide" : "Pause guide"
+					}
+					aria-pressed={ready ? undefined : !!guidePaused}
 					onClick={onTogglePause}
 				>
 					{row}
@@ -78,7 +113,7 @@ export function GuideCountdown({
 				<div class={rowClass}>{row}</div>
 			)}
 
-			{counting && (
+			{counting && !ready && (
 				<div
 					class="absolute bottom-0 left-0 h-1"
 					style={{

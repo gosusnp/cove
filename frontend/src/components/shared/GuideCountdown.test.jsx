@@ -90,4 +90,25 @@ describe("GuideCountdown", () => {
 			screen.getByRole("button", { name: "Resume guide" }),
 		).toHaveAttribute("aria-pressed", "true");
 	});
+
+	it("prompts to start before the guide has begun", () => {
+		const onTogglePause = vi.fn();
+		const { container } = render(
+			<GuideCountdown
+				remaining={signal(10)}
+				durationS={10}
+				caption="Crimp"
+				ready
+				guidePaused
+				onTogglePause={onTogglePause}
+			/>,
+		);
+		expect(screen.getByText("Crimp")).toBeInTheDocument();
+		expect(screen.queryByText(/Paused/)).toBeNull();
+		expect(screen.getByText("Tap to start")).toBeInTheDocument();
+		expect(screen.queryByText("0:10")).toBeNull();
+		expect(container.querySelector('[style*="width"]')).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Start guide" }));
+		expect(onTogglePause).toHaveBeenCalledTimes(1);
+	});
 });
