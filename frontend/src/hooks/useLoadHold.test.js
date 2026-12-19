@@ -63,6 +63,24 @@ describe("useLoadHold", () => {
 		expect(result.current.remaining.value).toBeLessThan(9);
 	});
 
+	it("keeps the gate open in the low zone only once the hold has started", () => {
+		const { result, hold } = setup({ durationS: 10 });
+		hold(19.5, 500); // low, but not started yet
+		expect(result.current.snapshot.value.zone).toBe(ZONE.LOW);
+		expect(result.current.gate.value).toBe(false);
+		expect(result.current.remaining.value).toBe(10);
+		hold(20, 500); // start the hold
+		expect(result.current.gate.value).toBe(true);
+		hold(19.5, 500); // sag into the low zone
+		expect(result.current.snapshot.value.zone).toBe(ZONE.LOW);
+		expect(result.current.gate.value).toBe(true);
+		const remaining = result.current.remaining.value;
+		hold(19.5, 500);
+		expect(result.current.remaining.value).toBeLessThan(remaining);
+		hold(10, 500); // under the band
+		expect(result.current.gate.value).toBe(false);
+	});
+
 	it("does not call onReleased until the hold is complete and released", () => {
 		const { result, hold, onReleased } = setup();
 		hold(20, 1000);

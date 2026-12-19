@@ -4,7 +4,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { convertFitnessWeight } from "../../hooks/useUnitPreferences.js";
-import { HOLD_PHASE, ZONE } from "../../lib/load/hold.js";
+import { HOLD_PHASE, TONE, ZONE } from "../../lib/load/hold.js";
 import { STATE } from "../../lib/load/loadSource.js";
 
 // Scale runs 0 to this multiple of the target, so the band sits mid-bar with
@@ -18,10 +18,28 @@ function statusText(s) {
 	if (s.phase === HOLD_PHASE.DONE || s.phase === HOLD_PHASE.RELEASED) {
 		return "Release";
 	}
-	if (s.zone === ZONE.IN) return "In range";
-	if (s.zone === ZONE.OVER) return "Ease off";
-	return "Pull harder";
+	switch (s.zone) {
+		case ZONE.IN:
+			return "In range";
+		case ZONE.HIGH:
+			return "Ease off a little";
+		case ZONE.OVER:
+			return "Ease off";
+		case ZONE.LOW:
+			return s.phase === HOLD_PHASE.HOLDING
+				? "Pull a little harder"
+				: "Pull harder";
+		default:
+			return "Pull harder";
+	}
 }
+
+const TONE_COLOR = {
+	[TONE.OK]: "var(--color-highlight)",
+	[TONE.WARN]: "var(--color-warning)",
+	[TONE.ERROR]: "var(--color-error)",
+	[TONE.NEUTRAL]: "var(--color-muted)",
+};
 
 // LoadMeter is the live force display, shown whenever a sensor is connected so
 // the layout does not jump between items. It is always the same height:
@@ -67,7 +85,12 @@ export function LoadMeter({ source, snapshot, unit }) {
 	const value = kg == null ? "—" : show(kg);
 	const max = hold ? hold.targetKg * SCALE : 1;
 	const pct = (v) => `${Math.min(1, Math.max(0, v / max)) * 100}%`;
-	const inRange = hold?.zone === ZONE.IN;
+	const tone = hold?.tone ?? TONE.NEUTRAL;
+	// The warning edges are shaded only once the hold has started.
+	const edge =
+		hold?.phase === HOLD_PHASE.HOLDING
+			? "var(--color-warning-bg)"
+			: "var(--color-border)";
 
 	return (
 		<div class="flex flex-col gap-1.5">
@@ -80,12 +103,7 @@ export function LoadMeter({ source, snapshot, unit }) {
 					{hold ? ` / ${show(hold.targetKg)}` : ""}
 					<span class="text-sm font-normal"> {unit}</span>
 				</span>
-				<span
-					class="text-sm font-semibold"
-					style={{
-						color: inRange ? "var(--color-highlight)" : "var(--color-muted)",
-					}}
-				>
+				<span class="text-sm font-semibold" style={{ color: TONE_COLOR[tone] }}>
 					{hold ? statusText(hold) : ""}
 				</span>
 			</div>
@@ -97,10 +115,20 @@ export function LoadMeter({ source, snapshot, unit }) {
 				{hold && (
 					<>
 						<div
-							class="absolute inset-y-0 border border-(--color-highlight)"
+							class="absolute inset-y-0"
+							data-testid="meter-count-band"
 							style={{
 								left: pct(hold.lowKg),
 								width: `calc(${pct(hold.highKg)} - ${pct(hold.lowKg)})`,
+								background: edge,
+							}}
+						/>
+						<div
+							class="absolute inset-y-0 border border-(--color-highlight)"
+							data-testid="meter-ok-band"
+							style={{
+								left: pct(hold.okLowKg),
+								width: `calc(${pct(hold.okHighKg)} - ${pct(hold.okLowKg)})`,
 								background: "var(--color-highlight-bg)",
 							}}
 						/>

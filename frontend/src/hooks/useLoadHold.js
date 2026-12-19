@@ -3,7 +3,7 @@
 
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { HOLD_PHASE, HoldTracker, ZONE } from "../lib/load/hold.js";
+import { HOLD_PHASE, HoldTracker } from "../lib/load/hold.js";
 
 // Smoothing window for the value the tracker sees, so noise near a band edge
 // does not flicker the zone.
@@ -18,7 +18,8 @@ const PUBLISH_MS = 1000 / 15;
 // back to zero.
 //
 // Returns signals so only the components that read them re-render:
-//   snapshot  — { phase, zone, kg, heldS, remainingS, targetKg, lowKg, highKg }
+//   snapshot  — { phase, zone, tone, counting, kg, heldS, remainingS, targetKg,
+//               lowKg, okLowKg, okHighKg, highKg }
 //               or null while inactive. Published at ~15 Hz and on phase change.
 //   remaining — seconds of hold time left (full duration until the hold starts),
 //               or null while inactive. Shaped like useGuideTimer's remaining.
@@ -67,7 +68,7 @@ export function useLoadHold({
 		const publish = (snap) => {
 			snapshot.value = snap;
 			remaining.value = snap.remainingS;
-			gate.value = snap.zone === ZONE.IN || snap.phase === HOLD_PHASE.DONE;
+			gate.value = snap.counting || snap.phase === HOLD_PHASE.DONE;
 		};
 		publish(tracker.snapshot());
 		gate.value = false;

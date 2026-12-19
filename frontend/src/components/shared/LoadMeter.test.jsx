@@ -8,9 +8,10 @@ import { FakeLoadSource } from "../../lib/load/fakeLoadSource.js";
 import { HoldTracker } from "../../lib/load/hold.js";
 import { LoadMeter } from "./LoadMeter.jsx";
 
-function holdSnap(kg) {
+function holdSnap(kg, { started = false } = {}) {
 	const t = new HoldTracker({ targetKg: 20, durationS: 5 });
-	t.update(kg, 0);
+	if (started) t.update(20, 0);
+	t.update(kg, 10);
 	return signal(t.snapshot());
 }
 
@@ -77,7 +78,37 @@ describe("LoadMeter", () => {
 
 	it("tells the user to ease off when over", async () => {
 		const src = await connected();
-		render(<LoadMeter source={src} snapshot={holdSnap(25)} unit="kg" />);
+		render(<LoadMeter source={src} snapshot={holdSnap(30)} unit="kg" />);
 		expect(screen.getByText("Ease off")).toBeInTheDocument();
+	});
+
+	it("asks for a little less in the high zone", async () => {
+		const src = await connected();
+		render(<LoadMeter source={src} snapshot={holdSnap(24)} unit="kg" />);
+		expect(screen.getByText("Ease off a little")).toBeInTheDocument();
+	});
+
+	it("asks for a little more in the low zone only once holding", async () => {
+		const src = await connected();
+		const { unmount } = render(
+			<LoadMeter source={src} snapshot={holdSnap(19.5)} unit="kg" />,
+		);
+		expect(screen.getByText("Pull harder")).toBeInTheDocument();
+		unmount();
+		render(
+			<LoadMeter
+				source={src}
+				snapshot={holdSnap(19.5, { started: true })}
+				unit="kg"
+			/>,
+		);
+		expect(screen.getByText("Pull a little harder")).toBeInTheDocument();
+	});
+
+	it("draws the ideal band inside the counting band", async () => {
+		const src = await connected();
+		render(<LoadMeter source={src} snapshot={holdSnap(21)} unit="kg" />);
+		expect(screen.getByTestId("meter-count-band")).toBeInTheDocument();
+		expect(screen.getByTestId("meter-ok-band")).toBeInTheDocument();
 	});
 });

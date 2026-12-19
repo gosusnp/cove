@@ -7,6 +7,7 @@ import {
 	HoldTracker,
 	holdBand,
 	releaseThreshold,
+	TONE,
 	ZONE,
 } from "./hold.js";
 
@@ -18,10 +19,12 @@ function feed(tracker, kg, ms, t0) {
 }
 
 describe("band and release threshold", () => {
-	it("requires the target and allows 10% above by default", () => {
-		const { lowKg, highKg } = holdBand(20);
-		expect(lowKg).toBe(20);
-		expect(highKg).toBeCloseTo(22);
+	it("counts from 5% below to 25% above, with 10% above as ideal", () => {
+		const { lowKg, okLowKg, okHighKg, highKg } = holdBand(20);
+		expect(lowKg).toBeCloseTo(19);
+		expect(okLowKg).toBe(20);
+		expect(okHighKg).toBeCloseTo(22);
+		expect(highKg).toBeCloseTo(25);
 	});
 
 	it("never goes below 0.5 kg", () => {
@@ -49,22 +52,69 @@ describe("HoldTracker", () => {
 		expect(snap.remainingS).toBeCloseTo(3, 1);
 	});
 
-	it("treats just under the target as under and the edges as in range", () => {
+	it("classifies the load into five zones", () => {
 		const h = make();
-		expect(h.update(19.9, 0).zone).toBe(ZONE.UNDER);
-		expect(h.update(20, 10).zone).toBe(ZONE.IN);
-		expect(h.update(22, 20).zone).toBe(ZONE.IN);
-		expect(h.update(22.1, 30).zone).toBe(ZONE.OVER);
+		expect(h.update(18.9, 0).zone).toBe(ZONE.UNDER);
+		expect(h.update(19, 10).zone).toBe(ZONE.LOW);
+		expect(h.update(19.9, 20).zone).toBe(ZONE.LOW);
+		expect(h.update(20, 30).zone).toBe(ZONE.IN);
+		expect(h.update(22, 40).zone).toBe(ZONE.IN);
+		expect(h.update(22.1, 50).zone).toBe(ZONE.HIGH);
+		expect(h.update(25, 60).zone).toBe(ZONE.HIGH);
+		expect(h.update(25.1, 70).zone).toBe(ZONE.OVER);
 	});
 
-	it("does not count time above or below the band", () => {
+	it("does not start the hold in the low zone", () => {
+		const h = make();
+		const { snap } = feed(h, 19.5, 2000, 0);
+		expect(snap.phase).toBe(HOLD_PHASE.WAITING);
+		expect(snap.heldS).toBe(0);
+		expect(snap.counting).toBe(false);
+	});
+
+	it("keeps counting in the low zone once the hold has started", () => {
 		const h = make();
 		let r = feed(h, 20, 1000, 0);
-		r = feed(h, 25, 3000, r.t); // over (>22)
+		r = feed(h, 19.5, 1000, r.t);
+		expect(r.snap.zone).toBe(ZONE.LOW);
+		expect(r.snap.heldS).toBeCloseTo(2, 1);
+	});
+
+	it("counts time in the high zone, and starts the hold there", () => {
+		const h = make();
+		const { snap } = feed(h, 24, 2000, 0);
+		expect(snap.phase).toBe(HOLD_PHASE.HOLDING);
+		expect(snap.heldS).toBeCloseTo(2, 1);
+	});
+
+	it("does not count time under 95% or over 125%", () => {
+		const h = make();
+		let r = feed(h, 20, 1000, 0);
+		r = feed(h, 30, 3000, r.t); // over
 		r = feed(h, 12, 3000, r.t); // under
 		expect(r.snap.heldS).toBeCloseTo(1, 1);
 		expect(r.snap.zone).toBe(ZONE.UNDER);
 		expect(r.snap.phase).toBe(HOLD_PHASE.HOLDING);
+	});
+
+	it("flags nothing before the hold starts", () => {
+		const h = make();
+		expect(feed(h, 5, 100, 0).snap.tone).toBe(TONE.NEUTRAL);
+		expect(feed(h, 19.5, 100, 200).snap.tone).toBe(TONE.NEUTRAL);
+	});
+
+	it("flags ok, warning and error tones while holding", () => {
+		const h = make();
+		let r = feed(h, 20, 100, 0);
+		expect(r.snap.tone).toBe(TONE.OK);
+		r = feed(h, 19.5, 100, r.t);
+		expect(r.snap.tone).toBe(TONE.WARN);
+		r = feed(h, 24, 100, r.t);
+		expect(r.snap.tone).toBe(TONE.WARN);
+		r = feed(h, 30, 100, r.t);
+		expect(r.snap.tone).toBe(TONE.ERROR);
+		r = feed(h, 10, 100, r.t);
+		expect(r.snap.tone).toBe(TONE.ERROR);
 	});
 
 	it("keeps earned time across a dip and an early release", () => {
